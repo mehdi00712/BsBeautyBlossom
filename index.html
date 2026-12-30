@@ -89,7 +89,12 @@
     const h = snap.exists ? snap.data() : {};
     if (h.heroTitle) $("#hero-title").textContent = h.heroTitle.replace(/'/g, "’");
     if (h.heroSubtitle) $("#hero-subtitle").textContent = h.heroSubtitle;
-    if (h.bannerImage) $("#hero-banner").src = h.bannerImage;
+    if (h.bannerImage) {
+      const img = $("#hero-banner");
+      // Wide banners often have text on them, so show the whole picture instead of cropping it.
+      img.onload = () => $(".hero").classList.toggle("wide", img.naturalWidth > img.naturalHeight * 1.1);
+      img.src = h.bannerImage;
+    }
     if (Array.isArray(h.gallery) && h.gallery.length) {
       $("#gallery").innerHTML = h.gallery.slice(0, 4).map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join("");
       $("#gallery-block").hidden = false;
