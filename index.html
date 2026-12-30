@@ -91,8 +91,12 @@
     if (h.heroSubtitle) $("#hero-subtitle").textContent = h.heroSubtitle;
     if (h.bannerImage) {
       const img = $("#hero-banner");
-      // Wide banners often have text on them, so show the whole picture instead of cropping it.
-      img.onload = () => $(".hero").classList.toggle("wide", img.naturalWidth > img.naturalHeight * 1.1);
+      // Uploaded banners often have text on them, so size the space to fit the picture instead of cropping it.
+      img.onload = () => {
+        const ratio = img.naturalWidth / img.naturalHeight;
+        $(".hero").style.setProperty("--ratio", ratio);
+        $(".hero").classList.toggle("whole", ratio > 0.7);
+      };
       img.src = h.bannerImage;
     }
     if (Array.isArray(h.gallery) && h.gallery.length) {
