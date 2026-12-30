@@ -1,791 +1,98 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Product – B’s Beauty Blossom</title>
-
-  <link rel="stylesheet" href="style.css"/>
-
-  <style>
-    html,body{overflow-x:hidden}
-
-    .product-page{
-      max-width:1180px;
-      margin:0 auto;
-      padding:34px 18px;
-    }
-
-    .product-detail{
-      display:grid;
-      grid-template-columns:1.05fr .95fr;
-      gap:32px;
-      align-items:start;
-    }
-
-    .product-media,
-    .product-info{
-      min-width:0;
-    }
-
-    .media-card{
-      background:#fff;
-      border:1px solid var(--line);
-      border-radius:26px;
-      box-shadow:var(--shadow);
-      padding:18px;
-    }
-
-    .media-frame{
-      position:relative;
-      width:100%;
-      height:520px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      background:linear-gradient(135deg,#fff7fa,#fff);
-      border-radius:22px;
-      overflow:hidden;
-    }
-
-    #product-image{
-      width:100%;
-      height:100%;
-      object-fit:contain;
-      padding:18px;
-    }
-
-    .soldout-tag{
-      position:absolute;
-      top:16px;
-      left:16px;
-      background:#ef4444;
-      color:#fff;
-      font-weight:800;
-      padding:8px 12px;
-      border-radius:999px;
-      font-size:.9rem;
-      z-index:5;
-    }
-
-    .sale-tag-detail{
-      position:absolute;
-      top:16px;
-      right:16px;
-      background:var(--brand);
-      color:#fff;
-      font-weight:800;
-      padding:8px 12px;
-      border-radius:999px;
-      font-size:.9rem;
-      z-index:5;
-    }
-
-    .thumbs-wrap{
-      position:relative;
-      margin-top:16px;
-    }
-
-    .thumbs{
-      display:flex;
-      gap:12px;
-      overflow-x:auto;
-      scroll-behavior:smooth;
-      padding:6px 46px;
-      scrollbar-width:none;
-    }
-
-    .thumbs::-webkit-scrollbar{display:none}
-
-    .thumbs img{
-      width:78px;
-      height:78px;
-      object-fit:cover;
-      border-radius:16px;
-      border:2px solid transparent;
-      background:#fff7fa;
-      cursor:pointer;
-      flex:0 0 auto;
-      padding:4px;
-    }
-
-    .thumbs img.active{
-      border-color:var(--brand);
-      box-shadow:0 0 0 4px rgba(217,108,138,.14);
-    }
-
-    .thumb-nav{
-      position:absolute;
-      top:50%;
-      transform:translateY(-50%);
-      width:36px;
-      height:36px;
-      border-radius:12px;
-      border:1px solid var(--line);
-      background:#fff;
-      color:#1f2933;
-      font-size:22px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      box-shadow:var(--shadow);
-      z-index:10;
-    }
-
-    .thumb-nav.prev{left:0}
-    .thumb-nav.next{right:0}
-    .thumb-nav:disabled{opacity:.35;cursor:not-allowed}
-
-    .product-info{
-      background:#fff;
-      border:1px solid var(--line);
-      border-radius:26px;
-      box-shadow:var(--shadow);
-      padding:26px;
-      position:sticky;
-      top:92px;
-    }
-
-    .product-brand{
-      display:inline-flex;
-      background:#fff3f7;
-      color:var(--brand);
-      border:1px solid var(--line);
-      padding:7px 12px;
-      border-radius:999px;
-      font-weight:800;
-      font-size:.88rem;
-      margin-bottom:14px;
-    }
-
-    .product-info h1{
-      font-family:'Playfair Display',serif;
-      font-size:clamp(1.8rem,4vw,2.7rem);
-      line-height:1.05;
-      color:#1f2933;
-      margin-bottom:12px;
-    }
-
-    .desc{
-      color:#6b7280;
-      margin:10px 0 22px;
-      line-height:1.7;
-    }
-
-    .product-meta{
-      display:grid;
-      grid-template-columns:repeat(2,1fr);
-      gap:12px;
-      margin:18px 0;
-    }
-
-    .meta-box{
-      background:#fff7fa;
-      border:1px solid var(--line);
-      border-radius:16px;
-      padding:12px;
-    }
-
-    .meta-box span{
-      display:block;
-      color:#6b7280;
-      font-size:.82rem;
-    }
-
-    .meta-box strong{
-      color:#1f2933;
-      font-size:.95rem;
-    }
-
-    .field-group{
-      margin:18px 0;
-    }
-
-    .field-group label{
-      display:block;
-      font-weight:800;
-      margin-bottom:8px;
-      color:#1f2933;
-    }
-
-    #size{
-      min-height:48px;
-      border-radius:14px;
-      background:#fff;
-    }
-
-    .price-row{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:14px;
-      margin:22px 0;
-      flex-wrap:wrap;
-    }
-
-    .price-wrap{
-      display:flex;
-      flex-direction:column;
-      gap:3px;
-    }
-
-    .price-label{
-      font-size:.85rem;
-      color:#6b7280;
-      font-weight:700;
-    }
-
-    #price{
-      font-size:2rem;
-      font-weight:900;
-      color:var(--brand);
-      line-height:1;
-    }
-
-    #old-price{
-      color:#9ca3af;
-      text-decoration:line-through;
-      font-weight:700;
-      margin-left:8px;
-      font-size:1rem;
-    }
-
-    .qty{
-      display:flex;
-      align-items:center;
-      gap:8px;
-      background:#fff7fa;
-      border:1px solid var(--line);
-      padding:6px;
-      border-radius:16px;
-    }
-
-    .qty button{
-      width:38px;
-      height:38px;
-      border-radius:12px;
-      border:1px solid var(--line);
-      background:#fff;
-      font-size:20px;
-      color:#1f2933;
-      font-weight:800;
-    }
-
-    .qty input{
-      width:58px;
-      border:0;
-      background:transparent;
-      text-align:center;
-      font-weight:900;
-      color:#1f2933;
-    }
-
-    #add-to-cart{
-      width:100%;
-      min-height:54px;
-      border-radius:18px;
-      background:linear-gradient(180deg,var(--brand),var(--brand-600));
-      color:#fff;
-      border:0;
-      font-size:1rem;
-      font-weight:900;
-      box-shadow:0 16px 32px rgba(217,108,138,.26);
-    }
-
-    #add-to-cart:hover{
-      transform:translateY(-2px);
-      box-shadow:0 20px 38px rgba(217,108,138,.34);
-    }
-
-    #add-to-cart:disabled{
-      background:#9ca3af;
-      box-shadow:none;
-      cursor:not-allowed;
-      transform:none;
-    }
-
-    .product-trust{
-      display:grid;
-      grid-template-columns:repeat(3,1fr);
-      gap:10px;
-      margin-top:18px;
-    }
-
-    .trust-mini{
-      text-align:center;
-      background:#fff7fa;
-      border:1px solid var(--line);
-      border-radius:16px;
-      padding:12px 8px;
-      color:#1f2933;
-      font-size:.82rem;
-      font-weight:800;
-    }
-
-    .out-of-stock .media-frame,
-    .out-of-stock .desc{
-      opacity:.65;
-    }
-
-    @media(max-width:900px){
-      .product-page{
-        padding:22px 14px;
-      }
-
-      .product-detail{
-        grid-template-columns:1fr;
-        gap:20px;
-      }
-
-      .product-info{
-        position:static;
-        padding:20px;
-      }
-
-      .media-frame{
-        height:390px;
-      }
-    }
-
-    @media(max-width:560px){
-      .media-card,
-      .product-info{
-        border-radius:22px;
-      }
-
-      .media-frame{
-        height:330px;
-        border-radius:18px;
-      }
-
-      #product-image{
-        padding:12px;
-      }
-
-      .product-meta{
-        grid-template-columns:1fr;
-      }
-
-      .price-row{
-        display:block;
-      }
-
-      .qty{
-        width:max-content;
-        margin-top:16px;
-      }
-
-      .product-trust{
-        grid-template-columns:1fr;
-      }
-
-      .thumbs img{
-        width:68px;
-        height:68px;
-      }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product | B’s Beauty Blossom</title>
+<meta name="description" content="Beauty products in Mauritius from B’s Beauty Blossom.">
+<meta name="theme-color" content="#f9e4ea">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=Figtree:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="22.jpg">
 </head>
-
 <body>
-
-<header>
-  <nav class="navbar">
-    <div class="logo">
-      <a href="index.html"><span class="logo-mark">B’s</span> Beauty Blossom</a>
-    </div>
-
-    <ul class="nav-links">
-      <li class="nav-close" aria-label="Close menu">&times;</li>
-      <li><a href="index.html">Home</a></li>
-      <li><a href="perfume.html">Perfume</a></li>
-      <li><a href="body.html">Body</a></li>
-      <li><a href="skincare.html">Skincare</a></li>
-      <li><a href="cosmetics.html">Cosmetics</a></li>
-      <li><a href="jewellery.html">Jewellery</a></li>
-      <li><a href="gift.html">Gift</a></li>
-      <li><a href="cart.html">🛒 Cart (<span id="cart-count">0</span>)</a></li>
-      <li><a href="admin.html">Admin</a></li>
-    </ul>
-
-    <div class="hamburger" aria-label="menu" aria-expanded="false">&#9776;</div>
-  </nav>
-</header>
-
-<div id="navOverlay" class="nav-overlay"></div>
-
-<main class="product-page" id="product-main">
-  <div class="product-detail" id="product-detail">
-
-    <div class="product-media">
-      <div class="media-card">
-        <div class="media-frame">
-          <img id="product-image" src="https://via.placeholder.com/800x800?text=Product" alt="Product image">
-          <div id="badge-slot"></div>
-        </div>
-
-        <div class="thumbs-wrap">
-          <button type="button" class="thumb-nav prev" id="thumbPrev" aria-label="Scroll thumbnails left">‹</button>
-          <div id="product-thumbs" class="thumbs"></div>
-          <button type="button" class="thumb-nav next" id="thumbNext" aria-label="Scroll thumbnails right">›</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="product-info">
-      <div id="product-brand" class="product-brand">Brand</div>
-
-      <h1 id="product-name">Product name</h1>
-
-      <p id="product-desc" class="desc">Description</p>
-
-      <div class="product-meta">
-        <div class="meta-box">
-          <span>Availability</span>
-          <strong id="product-stock">Checking...</strong>
-        </div>
-
-        <div class="meta-box">
-          <span>Ordering</span>
-          <strong>Cart + WhatsApp</strong>
-        </div>
-      </div>
-
-      <div class="field-group">
-        <label for="size">Choose size</label>
-        <select id="size"></select>
-      </div>
-
-      <div class="price-row">
-        <div class="price-wrap">
-          <span class="price-label">Price</span>
-          <div>
-            <span id="price">Rs0</span>
-            <span id="old-price"></span>
-          </div>
-        </div>
-
-        <div class="qty">
-          <button id="qty-minus" type="button" aria-label="Decrease quantity">–</button>
-          <input id="qty" type="number" value="1" min="1">
-          <button id="qty-plus" type="button" aria-label="Increase quantity">+</button>
-        </div>
-      </div>
-
-      <button id="add-to-cart" class="btn">Add to Cart</button>
-
-      <div class="product-trust">
-        <div class="trust-mini">✨ Quality Pick</div>
-        <div class="trust-mini">💬 WhatsApp Help</div>
-        <div class="trust-mini">🎁 Gift Ready</div>
-      </div>
-    </div>
-
-  </div>
+<header id="site-header"></header>
+<main id="main" class="wrap">
+  <p class="crumbs" id="crumbs"><a href="index.html">Home</a></p>
+  <div id="product"><div class="detail"><div class="skeleton"><span class="card-img" style="display:block"></span></div><div class="info"><span class="bar"></span><span class="bar short"></span></div></div></div>
+  <section class="block" id="related-block" hidden><div class="head-row"><h2>You may also like</h2></div><div class="rail" id="related" tabindex="0" role="region" aria-label="Related products"></div></section>
 </main>
-
-<footer class="site-footer">
-  <p>© 2025 B’s Beauty Blossom • All rights reserved</p>
-</footer>
-
+<footer id="site-footer"></footer>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-
+<script src="store.js"></script>
 <script>
-(function(){
-  const $ = id => document.getElementById(id);
-  const fmt = n => "Rs" + Number(n || 0).toFixed(0);
-
-  function escapeHtml(value = ""){
-    return String(value).replace(/[&<>"']/g, m => ({
-      "&":"&amp;",
-      "<":"&lt;",
-      ">":"&gt;",
-      '"':"&quot;",
-      "'":"&#39;"
-    }[m]));
+(async function () {
+  const { $, esc, money, brandOf, isOut, imagesOf, categoryOf } = Store;
+  const box = $("#product");
+  const id = new URLSearchParams(location.search).get("id");
+  let p = null;
+  try { p = id ? await Store.loadProduct(id) : null; }
+  catch (e) { console.error(e); box.innerHTML = Store.problem("This product couldn’t load. Check your connection."); return; }
+  if (!p || p.active === false) {
+    box.innerHTML = '<div class="notice"><h1>This product isn’t available</h1><p>It may have sold out for good or moved.</p><a class="btn" href="category.html?type=new">See what’s new</a></div>';
+    return;
   }
 
-  function isOutOfStock(p){
-    if(String(p.stockStatus || "").toLowerCase() === "out") return true;
-    const stock = Number(p.stock);
-    if(Number.isFinite(stock)) return stock <= 0;
-    return false;
+  const brand = brandOf(p), out = isOut(p), imgs = imagesOf(p), variants = Store.variantsOf(p), cat = categoryOf(p);
+  const catName = Object.fromEntries(Store.CATEGORIES)[cat];
+  const long = variants.some(v => v.label.length > 28), samePrice = variants.every(v => v.price === variants[0].price);
+  document.title = `${p.name} | B’s Beauty Blossom`;
+  $("#crumbs").innerHTML = `<a href="index.html">Home</a>${catName ? ` / <a href="category.html?type=${esc(cat)}">${catName}</a>` : ""}`;
+  const ask = Store.waLink(`Hi! I’d like to ask about ${p.name}: ${location.href}`);
+  const canBuy = !out && variants.length > 0;
+  const single = variants.length === 1 && !/^(default|standard)$/i.test(variants[0].label);
+
+  box.innerHTML = `<div class="detail">
+    <div><div class="photo"><img id="photo" src="${esc(imgs[0])}" alt="${esc(p.name)}"></div>
+      ${imgs.length > 1 ? `<div class="thumbs">${imgs.map((u, i) => `<button type="button" data-i="${i}" aria-pressed="${!i}" aria-label="Photo ${i + 1} of ${imgs.length}"><img src="${esc(u)}" alt=""></button>`).join("")}</div>` : ""}</div>
+    <form class="info" id="buy">
+      <div>${brand ? `<a class="brand-link" href="category.html?type=all&brand=${encodeURIComponent(brand)}">${esc(brand)}</a>` : ""}<h1>${esc(p.name)}</h1></div>
+      <p class="big" id="price" aria-live="polite"></p>
+      ${variants.length > 1 ? `<fieldset class="options"><legend>Choose an option</legend><div class="opts${long ? " long" : ""}">${variants.map((v, i) => `<label class="opt"><input type="radio" name="v" value="${i}"${i ? "" : " checked"}><span>${esc(v.label)}</span>${samePrice ? "" : `<span>${money(v.price)}</span>`}</label>`).join("")}</div></fieldset>` : single ? `<p>${esc(variants[0].label)}</p>` : ""}
+      ${canBuy ? `<div class="buy"><div class="qty"><button type="button" id="less" aria-label="One fewer">−</button><output id="qty">1</output><button type="button" id="plus" aria-label="One more">+</button></div><button class="btn btn-main wide" type="submit">Add to cart</button></div>`
+        : `<p class="warn">${out ? "Sold out for now" : "Price on request"}</p><a class="btn btn-main wide" href="${Store.waLink(`Hi! Can you tell me about ${out ? "the next stock of" : "the price of"} ${p.name}? ${location.href}`)}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}
+      ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
+      <ul class="facts"><li>Free pick up</li><li>Postage ${money(Store.SHOP.shipping.postage)}, delivery ${money(Store.SHOP.shipping.delivery)}</li><li><a href="${ask}" target="_blank" rel="noopener">Ask a question on WhatsApp</a></li></ul>
+    </form></div>`;
+
+  const current = () => variants[Number($("input[name=v]:checked", box)?.value || 0)];
+  function showPrice() {
+    const v = current();
+    $("#price").innerHTML = v ? `<span class="price">${money(v.price)}</span>${v.price < v.base ? ` <s class="was"><span class="sr">Before </span>${money(v.base)}</s>` : ""}` : "";
   }
-
-  function getImages(p){
-    if(Array.isArray(p.images) && p.images.length) return p.images.filter(Boolean);
-    if(p.imageURL) return [p.imageURL];
-    return ["https://via.placeholder.com/800x800?text=Product"];
-  }
-
-  function getDiscount(p){
-    const discount = Number(p.discountPrice || 0);
-    return discount > 0 ? discount : 0;
-  }
-
-  function applyStockUI(out){
-    const addBtn = $("add-to-cart");
-    const detail = $("product-detail");
-    const stock = $("product-stock");
-    const badge = $("badge-slot");
-
-    if(out){
-      addBtn.textContent = "Out of Stock";
-      addBtn.disabled = true;
-      detail.classList.add("out-of-stock");
-      stock.textContent = "Out of Stock";
-      badge.innerHTML = `<span class="soldout-tag">Out of Stock</span>`;
-    }else{
-      addBtn.textContent = "Add to Cart";
-      addBtn.disabled = false;
-      detail.classList.remove("out-of-stock");
-      stock.textContent = "In Stock";
-      badge.innerHTML = "";
-    }
-  }
-
-  function bindQty(){
-    const input = $("qty");
-    const minus = $("qty-minus");
-    const plus = $("qty-plus");
-
-    minus.addEventListener("click", () => {
-      input.value = Math.max(1, Number(input.value || 1) - 1);
-    });
-
-    plus.addEventListener("click", () => {
-      input.value = Math.max(1, Number(input.value || 1) + 1);
-    });
-
-    input.addEventListener("input", () => {
-      if(Number(input.value) < 1 || !Number.isFinite(Number(input.value))) input.value = 1;
-    });
-  }
-
-  function bindThumbs(){
-    const thumbs = $("product-thumbs");
-    const big = $("product-image");
-    const prev = $("thumbPrev");
-    const next = $("thumbNext");
-
-    thumbs.addEventListener("click", e => {
-      const img = e.target.closest("img[data-src]");
-      if(!img) return;
-
-      big.src = img.dataset.src;
-      thumbs.querySelectorAll("img").forEach(x => x.classList.remove("active"));
-      img.classList.add("active");
-    });
-
-    function step(){
-      return Math.max(220, Math.floor(thumbs.clientWidth * .75));
-    }
-
-    function update(){
-      const max = thumbs.scrollWidth - thumbs.clientWidth - 2;
-      prev.disabled = thumbs.scrollLeft <= 2;
-      next.disabled = thumbs.scrollLeft >= max;
-    }
-
-    prev.addEventListener("click", () => {
-      thumbs.scrollBy({left:-step(), behavior:"smooth"});
-      setTimeout(update,250);
-    });
-
-    next.addEventListener("click", () => {
-      thumbs.scrollBy({left:step(), behavior:"smooth"});
-      setTimeout(update,250);
-    });
-
-    thumbs.addEventListener("scroll", update);
-    window.addEventListener("resize", update);
-    setTimeout(update,300);
-  }
-
-  function updateCartCount(){
-    try{
-      const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-      const total = cart.reduce((s,i) => s + Number(i.quantity || i.qty || 0), 0);
-      const badge = $("cart-count");
-      if(badge) badge.textContent = total;
-    }catch{
-      const badge = $("cart-count");
-      if(badge) badge.textContent = "0";
-    }
-  }
-
-  function getCart(){
-    try{
-      const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-      return Array.isArray(cart) ? cart : [];
-    }catch{
-      return [];
-    }
-  }
-
-  function saveCart(cart){
-    localStorage.setItem("cart", JSON.stringify(cart));
-    updateCartCount();
-  }
-
-  function addToCart(productId, product){
-    const sizeSelect = $("size");
-    const opt = sizeSelect.selectedOptions[0];
-    const qty = Math.max(1, Number($("qty").value || 1));
-    const price = Number(opt.dataset.price || 0);
-    const base = Number(opt.dataset.base || price);
-    const selectedSize = opt.value || "";
-
-    if(!price || price <= 0){
-      alert("This product has no valid price.");
-      return;
-    }
-
-    const item = {
-      productId,
-      name: product.name || "Product",
-      brand: product.brand || "",
-      size: selectedSize,
-      displayName: selectedSize ? `${product.name} (${selectedSize})` : product.name,
-      price,
-      basePrice: base,
-      oldPrice: base > price ? base : null,
-      discountPrice: base > price ? price : null,
-      quantity: qty,
-      imageURL: $("product-image").src,
-      category: product.category || "",
-      addedAt: new Date().toISOString()
-    };
-
-    const cart = getCart();
-
-    const existing = cart.findIndex(x =>
-      String(x.productId) === String(item.productId) &&
-      String(x.size || "") === String(item.size || "") &&
-      Number(x.price) === Number(item.price)
-    );
-
-    if(existing >= 0){
-      cart[existing].quantity = Number(cart[existing].quantity || 0) + qty;
-      cart[existing].addedAt = new Date().toISOString();
-    }else{
-      cart.push(item);
-    }
-
-    saveCart(cart);
-
-    const btn = $("add-to-cart");
-    btn.textContent = "Added ✓";
-    setTimeout(() => {
-      if(!btn.disabled) btn.textContent = "Add to Cart";
-    }, 1200);
-  }
-
-  function setupSizes(product){
-    const sizeSelect = $("size");
-    const priceEl = $("price");
-    const oldPriceEl = $("old-price");
-    const discount = getDiscount(product);
-    const sizes = Array.isArray(product.sizes) ? product.sizes : [];
-
-    let options = [];
-
-    if(sizes.length){
-      options = sizes.map(s => {
-        const base = Number(s.price || 0);
-        const finalPrice = discount > 0 && discount < base ? discount : base;
-
-        return {
-          label: s.label || "Size",
-          base,
-          price: finalPrice
-        };
-      });
-    }else{
-      const base = Number(product.basePrice || 0);
-      const finalPrice = discount > 0 && discount < base ? discount : base;
-
-      options = [{
-        label: "Default",
-        base,
-        price: finalPrice
-      }];
-    }
-
-    sizeSelect.innerHTML = options.map(o => `
-      <option value="${escapeHtml(o.label)}" data-price="${o.price}" data-base="${o.base}">
-        ${escapeHtml(o.label)} - ${fmt(o.price)}
-      </option>
-    `).join("");
-
-    function updatePrice(){
-      const opt = sizeSelect.selectedOptions[0];
-      const price = Number(opt.dataset.price || 0);
-      const base = Number(opt.dataset.base || price);
-
-      priceEl.textContent = fmt(price);
-
-      if(base > price){
-        oldPriceEl.style.display = "inline";
-        oldPriceEl.textContent = fmt(base);
-        $("badge-slot").innerHTML += `<span class="sale-tag-detail">Sale</span>`;
-      }else{
-        oldPriceEl.style.display = "none";
-        oldPriceEl.textContent = "";
-      }
-    }
-
-    sizeSelect.addEventListener("change", updatePrice);
-    updatePrice();
-  }
-
-  async function loadProduct(){
-    const id = new URLSearchParams(location.search).get("id");
-    if(!id){
-      $("product-name").textContent = "Product not found";
-      return;
-    }
-
-    const doc = await db.collection("products").doc(id).get();
-
-    if(!doc.exists){
-      $("product-name").textContent = "Product not found";
-      return;
-    }
-
-    const product = doc.data() || {};
-    const images = getImages(product);
-
-    $("product-name").textContent = product.name || "Product";
-    $("product-brand").textContent = product.brand || "B’s Beauty Blossom";
-    $("product-desc").textContent = product.description || "No description available.";
-    $("product-image").src = images[0];
-
-    $("product-thumbs").innerHTML = images.map((src,i) => `
-      <img src="${escapeHtml(src)}" data-src="${escapeHtml(src)}" class="${i === 0 ? "active" : ""}" alt="Product thumbnail ${i + 1}">
-    `).join("");
-
-    setupSizes(product);
-    applyStockUI(isOutOfStock(product) || product.active === false);
-
-    $("add-to-cart").addEventListener("click", () => {
-      addToCart(id, product);
-    });
-
-    bindThumbs();
-    bindQty();
-    updateCartCount();
-  }
-
-  loadProduct().catch(err => {
-    console.error(err);
-    $("product-name").textContent = "Could not load product";
+  showPrice();
+  let qty = 1;
+  const setQty = n => { qty = Math.max(1, Math.min(99, n)); $("#qty").textContent = qty; };
+  if (canBuy) { $("#less").onclick = () => setQty(qty - 1); $("#plus").onclick = () => setQty(qty + 1); }
+  box.addEventListener("change", showPrice);
+  box.addEventListener("click", e => {
+    const b = e.target.closest("[data-i]"); if (!b) return;
+    $("#photo").src = imgs[b.dataset.i];
+    box.querySelectorAll("[data-i]").forEach(x => x.setAttribute("aria-pressed", x === b));
   });
+  $("#buy").addEventListener("submit", e => {
+    e.preventDefault(); if (!canBuy) return;
+    Store.Cart.add(p, current(), qty);
+    Store.toast(qty > 1 ? `Added ${qty} to your cart` : "Added to your cart", { href: "cart.html", text: "View cart" });
+    setQty(1);
+  });
+
+  const v0 = variants[0];
+  if (v0) {
+    const ld = document.createElement("script"); ld.type = "application/ld+json";
+    ld.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "Product", name: p.name, image: imgs, description: p.description || undefined, brand: brand ? { "@type": "Brand", name: brand } : undefined,
+      offers: { "@type": "Offer", priceCurrency: "MUR", price: Store.priceInfo(p).price, availability: "https://schema.org/" + (out ? "OutOfStock" : "InStock"), url: location.href } });
+    document.head.appendChild(ld);
+  }
+  try {
+    const all = (await Store.loadCategory(cat)).filter(x => x.id !== p.id && !isOut(x));
+    const list = [...all.filter(x => brand && brandOf(x) === brand), ...all.filter(x => !brand || brandOf(x) !== brand).sort((a, b) => b.createdAt - a.createdAt)].slice(0, 10);
+    $("#related").innerHTML = list.map(Store.card).join(""); $("#related-block").hidden = !list.length;
+  } catch (e) { console.error(e); }
 })();
 </script>
-
-<script src="script.js"></script>
 </body>
 </html>

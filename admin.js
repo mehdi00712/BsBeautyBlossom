@@ -1,934 +1,281 @@
-/* admin.js — Auth, Admin UI, Products, Variants, Search, Pagination, Subcategories, Orders */
+/* admin.js: orders, products and homepage settings.
+   The UID list only decides what this page shows. The Firebase rules are what protect the data. */
+(function () {
+  "use strict";
+  const ALLOWED_UIDS = ["nyQYzolZI2fLFqIkAPNHHbcSJ2p1", "w5jtigflSVezQwUvnsgM7AY4ZK73"];
+  const auth = firebase.auth(), db = firebase.firestore(), rtdb = firebase.database(), storage = firebase.storage();
+  const { esc, money, toast } = Store;
+  const $ = id => document.getElementById(id);
+  const show = (el, on) => el.classList.toggle("hide", !on);
+  const PER_PAGE = 20;
 
-if (!window.firebase) throw new Error("❌ Firebase SDK missing");
+  let products = [], orders = [], productPage = 1, orderPage = 1, ordersRef = null;
 
-const auth = firebase.auth();
-const db = firebase.firestore();
-const storage = firebase.storage();
-
-const ALLOWED_UIDS = [
-  "nyQYzolZI2fLFqIkAPNHHbcSJ2p1",
-  "w5jtigflSVezQwUvnsgM7AY4ZK73"
-];
-
-const $ = (id) => document.getElementById(id);
-const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-const show = (el) => el && el.classList.remove("hide");
-const hide = (el) => el && el.classList.add("hide");
-
-let allProducts = [];
-let filteredProducts = [];
-let currentPage = 1;
-
-let ordersListenerAttached = false;
-let allOrders = [];
-let filteredOrders = [];
-let currentOrderPage = 1;
-const ORDERS_PER_PAGE = 10;
-
-function esc(v) {
-  return String(v ?? "-").replace(/[&<>"']/g, s => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    "\"": "&quot;",
-    "'": "&#39;"
-  }[s]));
-}
-
-function fmtMoney(v) {
-  const n = Number(v);
-  return isFinite(n)
-    ? new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: "MUR"
-      }).format(n)
-    : "-";
-}
-
-function fmtTime(t) {
-  if (!t) return "-";
-  const d = new Date(t);
-  return isNaN(d) ? String(t) : d.toLocaleString();
-}
-
-function normalizeCategory(raw) {
-  const v = String(raw || "").toLowerCase().trim();
-  return v === "jewelry" ? "jewellery" : v;
-}
-
-function normalizeSubcategory(raw) {
-  return String(raw || "").trim();
-}
-
-function canSeeAdmin(user) {
-  return !!user && ALLOWED_UIDS.includes(user.uid);
-}
-
-async function uploadToFirebase(file, folder = "products") {
-  if (!file) throw new Error("No file selected.");
-
-  if (!firebase.storage) {
-    throw new Error("Firebase Storage SDK missing. Add firebase-storage-compat.js in admin.html.");
-  }
-
-  const ext = file.name.split(".").pop() || "jpg";
-  const cleanName = file.name
-    .replace(/\.[^/.]+$/, "")
-    .replace(/[^a-zA-Z0-9-_]/g, "-")
-    .toLowerCase();
-
-  const path = `${folder}/${Date.now()}-${cleanName}.${ext}`;
-  const ref = storage.ref().child(path);
-
-  await ref.put(file);
-  return await ref.getDownloadURL();
-}
-
-function renderSizes(arr) {
-  if (!Array.isArray(arr) || !arr.length) return "-";
-
-  return arr
-    .map(s => `${esc(s.label)} (Rs${Number(s.price || 0)})`)
-    .join("<br>");
-}
-
-function getPaymentProofUrl(order) {
-  return (
-    order.paymentProofUrl ||
-    order.payment?.proofUrl ||
-    order.payment?.paymentProofUrl ||
-    order.payment?.paymentProof ||
-    order.proofUrl ||
-    ""
-  );
-}
-
-const loginBtn = $("loginBtn");
-const logoutBtn = $("logoutBtn");
-const authStatus = $("auth-status");
-const emailEl = $("email");
-const passEl = $("password");
-
-const dashboardWrap = $("dashboard-sections");
-const siteSection = $("site-section");
-const productSection = $("product-section");
-const listSection = $("list-section");
-
-const btnSeeOrders = $("btnSeeOrders");
-const btnBack = $("btnBack");
-const ordersSection = $("orders-section");
-const ordersStatus = $("orders-status");
-const ordersBody = $("orders-body");
-
-loginBtn?.addEventListener("click", async () => {
-  try {
-    if (emailEl?.value && passEl?.value) {
-      await auth.signInWithEmailAndPassword(
-        emailEl.value.trim(),
-        passEl.value.trim()
-      );
-    } else {
-      const provider = new firebase.auth.GoogleAuthProvider();
-      await auth.signInWithPopup(provider);
-    }
-
-    if (authStatus) authStatus.textContent = "✅ Logged in";
-  } catch (e) {
-    if (authStatus) authStatus.textContent = "❌ " + (e?.message || e);
+  /* ---------- Login ---------- */
+  const loginFail = e => {
     console.error(e);
-  }
-});
+    $("login-error").textContent = /password|credential|user-not-found/.test(e.code || "") ? "Wrong email or password." : /popup-closed|cancelled/.test(e.code || "") ? "" : "Couldn’t log in: " + e.message;
+  };
+  $("auth-section").addEventListener("submit", e => {
+    e.preventDefault(); $("login-error").textContent = "";
+    if (!$("email").value || !$("password").value) { $("login-error").textContent = "Enter your email and password, or use Google."; return; }
+    auth.signInWithEmailAndPassword($("email").value.trim(), $("password").value).catch(loginFail);
+  });
+  $("googleBtn").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(loginFail);
+  $("logoutBtn").onclick = () => auth.signOut();
 
-logoutBtn?.addEventListener("click", async () => {
-  try {
-    await auth.signOut();
-    if (authStatus) authStatus.textContent = "Logged out";
-  } catch (e) {
-    console.error(e);
-  }
-});
-
-btnSeeOrders?.addEventListener("click", () => {
-  const u = auth.currentUser;
-  if (!canSeeAdmin(u)) return;
-
-  hide(dashboardWrap);
-  show(ordersSection);
-  show(btnBack);
-  hide(btnSeeOrders);
-
-  if (ordersStatus) ordersStatus.textContent = "Loading orders…";
-  attachOrdersListener();
-});
-
-btnBack?.addEventListener("click", () => {
-  show(dashboardWrap);
-  hide(ordersSection);
-  hide(btnBack);
-  show(btnSeeOrders);
-});
-
-function rowHTML(id, order) {
-  const itemsText = Array.isArray(order.items)
-    ? order.items
-        .map(i => `${i.displayName || i.name || i.title || "item"} x${i.qty || i.quantity || 1}`)
-        .join(", ")
-    : "";
-
-  const status = String(order.status || "pending").toLowerCase();
-
-  const cls = {
-    pending: "status pending",
-    pending_verification: "status pending",
-    shipped: "status shipped",
-    completed: "status completed"
-  }[status] || "status";
-
-  const phone = String(order.phone || order.customer?.phone || "").trim();
-  const total = order.total ?? order.totalAmount;
-  const proofUrl = getPaymentProofUrl(order);
-
-  return `
-    <td data-col="id">${esc(order.orderNumber || id)}</td>
-    <td data-col="name">${esc(order.name || order.customer?.name)}</td>
-    <td data-col="email">${esc(order.email || order.customer?.email)}</td>
-    <td data-col="phone">${esc(phone)}</td>
-    <td data-col="items">${esc(itemsText)}</td>
-    <td data-col="total">${fmtMoney(total)}</td>
-
-    <td data-col="payment">
-      ${
-        proofUrl
-          ? `<a class="btn sm primary" href="${esc(proofUrl)}" target="_blank" rel="noopener">View Proof</a>`
-          : `<span class="muted">No proof</span>`
-      }
-    </td>
-
-    <td data-col="address">${esc(order.address || order.customer?.address)}</td>
-    <td data-col="time">${fmtTime(order.timestamp || order.createdAt)}</td>
-
-    <td data-col="status" data-status="${esc(status)}">
-      <span class="${esc(cls)}">${esc(status.replaceAll("_", " "))}</span>
-    </td>
-
-    <td data-col="action">
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn sm" data-set-status="pending" data-id="${esc(id)}">Pending</button>
-        <button class="btn sm" data-set-status="shipped" data-id="${esc(id)}">Shipped</button>
-        <button class="btn sm" data-set-status="completed" data-id="${esc(id)}">Completed</button>
-        <button class="btn sm danger" data-delete-id="${esc(id)}">Delete</button>
-      </div>
-    </td>
-  `;
-}
-
-function attachOrdersListener() {
-  if (ordersListenerAttached) return;
-
-  const ref = firebase.database().ref("orders").limitToLast(500);
-
-  ref.on(
-    "value",
-    snap => {
-      const data = snap.val() || {};
-
-      allOrders = Object.entries(data).map(([id, order]) => ({
-        id,
-        order: order || {},
-        time: order?.timestamp || order?.createdAt || 0
-      }));
-
-      allOrders.sort((a, b) => {
-        return new Date(b.time).getTime() - new Date(a.time).getTime();
-      });
-
-      currentOrderPage = 1;
-      applyOrderFilters();
-
-      if (ordersStatus) {
-        ordersStatus.textContent = allOrders.length
-          ? `Loaded ${allOrders.length} order(s).`
-          : "No orders yet.";
-      }
-    },
-    err => {
-      console.error(err);
-      if (ordersStatus) ordersStatus.textContent = "Permission error or missing rules.";
-    }
-  );
-
-  ordersListenerAttached = true;
-}
-
-function applyOrderFilters() {
-  const q = $("orderSearch");
-  const f = $("orderStatusFilter");
-
-  const txt = String(q?.value || "").toLowerCase().trim();
-  const status = String(f?.value || "").toLowerCase().trim();
-
-  filteredOrders = allOrders.filter(({ id, order }) => {
-    const proofUrl = getPaymentProofUrl(order);
-
-    const haystack = [
-      id,
-      order.orderNumber,
-      order.name,
-      order.email,
-      order.phone,
-      order.customer?.name,
-      order.customer?.email,
-      order.customer?.phone,
-      order.address,
-      order.customer?.address,
-      proofUrl
-    ].join(" ").toLowerCase();
-
-    const orderStatus = String(order.status || "pending").toLowerCase();
-
-    return (!txt || haystack.includes(txt)) && (!status || orderStatus === status);
+  auth.onAuthStateChanged(user => {
+    const ok = !!user && ALLOWED_UIDS.includes(user.uid);
+    show($("auth-section"), !ok); show($("dashboard"), ok); show($("logoutBtn"), !!user);
+    $("auth-status").textContent = ok ? user.email || "" : "";
+    $("login-error").textContent = user && !ok ? `${user.email || "This account"} doesn’t have admin access.` : "";
+    if (ok) { resetForm(); listenOrders(); loadProducts(); loadSite(); }
+    else { if (ordersRef) { ordersRef.off(); ordersRef = null; } orders = []; $("orders-body").innerHTML = ""; }
   });
 
-  renderOrdersPage();
-}
+  function openTab(name) {
+    document.querySelectorAll("[data-tab]").forEach(b => { const on = b.dataset.tab === name; b.setAttribute("aria-selected", on); show($("tab-" + b.dataset.tab), on); });
+    scrollTo(0, 0);
+  }
+  document.querySelectorAll("[data-tab]").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
 
-function renderOrdersPage() {
-  if (!ordersBody) return;
+  function pager(el, total, page, go) {
+    const pages = Math.ceil(total / PER_PAGE);
+    el.innerHTML = pages < 2 ? "" : Array.from({ length: pages }, (_, i) => `<button type="button" class="btn sm" data-p="${i + 1}"${i + 1 === page ? ' aria-current="page"' : ""}>${i + 1}</button>`).join("");
+    el.onclick = e => { const b = e.target.closest("[data-p]"); if (b) { go(Number(b.dataset.p)); scrollTo(0, 0); } };
+  }
+  const pageOf = (list, page) => list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const lastPage = n => Math.max(1, Math.ceil(n / PER_PAGE));
 
-  ordersBody.innerHTML = "";
+  /* ---------- Orders ---------- */
+  const STATUS = { pending_verification: "Receipt to check", pending: "Pending", shipped: "Shipped", completed: "Completed" };
+  const statusOf = o => String(o.status || "pending").toLowerCase();
+  const field = (o, k) => String(o[k] || o.customer?.[k] || "");
 
-  if (!filteredOrders.length) {
-    ordersBody.innerHTML = `<tr><td colspan="11">No orders found.</td></tr>`;
-    renderOrderPagination();
-    return;
+  // Orders can be created by anyone, so only trust receipt links that point at our own storage.
+  function safeProofUrl(o) {
+    const raw = o.paymentProofUrl || o.payment?.proofUrl || o.payment?.paymentProofUrl || o.payment?.paymentProof || o.proofUrl || "";
+    try { const u = new URL(raw); return u.protocol === "https:" && ["firebasestorage.googleapis.com", "res.cloudinary.com"].includes(u.hostname) ? u.href : ""; } catch { return ""; }
+  }
+  const proofPath = o => (/^payment-proofs\/[\w.-]+$/.test(o.paymentProofPath || "") ? o.paymentProofPath : "");
+
+  function listenOrders() {
+    if (ordersRef) return;
+    ordersRef = rtdb.ref("orders").limitToLast(500);
+    ordersRef.on("value", snap => {
+      orders = Object.entries(snap.val() || {}).map(([id, o]) => ({ ...(o || {}), id, at: Date.parse(o?.timestamp || o?.createdAt) || 0 })).sort((a, b) => b.at - a.at);
+      const todo = orders.filter(o => ["pending", "pending_verification"].includes(statusOf(o))).length;
+      $("todo").textContent = todo ? `(${todo} to do)` : "";
+      renderOrders();
+    }, e => { console.error(e); $("orders-status").textContent = "Orders couldn’t load. Check that this account has admin access in the Firebase rules."; });
   }
 
-  const start = (currentOrderPage - 1) * ORDERS_PER_PAGE;
-  const pageItems = filteredOrders.slice(start, start + ORDERS_PER_PAGE);
-
-  pageItems.forEach(({ id, order }) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = rowHTML(id, order);
-    ordersBody.appendChild(tr);
-  });
-
-  renderOrderPagination();
-}
-
-function renderOrderPagination() {
-  const wrap = $("orderPagination");
-  if (!wrap) return;
-
-  const totalPages = Math.ceil(filteredOrders.length / ORDERS_PER_PAGE);
-  wrap.innerHTML = "";
-
-  if (totalPages <= 1) return;
-
-  const prev = document.createElement("button");
-  prev.className = "page-btn";
-  prev.textContent = "‹";
-  prev.disabled = currentOrderPage === 1;
-
-  prev.addEventListener("click", () => {
-    currentOrderPage--;
-    renderOrdersPage();
-  });
-
-  wrap.appendChild(prev);
-
-  for (let i = 1; i <= totalPages; i++) {
-    const btn = document.createElement("button");
-    btn.className = "page-btn" + (i === currentOrderPage ? " active" : "");
-    btn.textContent = i;
-
-    btn.addEventListener("click", () => {
-      currentOrderPage = i;
-      renderOrdersPage();
-    });
-
-    wrap.appendChild(btn);
+  function filteredOrders() {
+    const q = $("orderSearch").value.toLowerCase().trim(), s = $("orderStatusFilter").value;
+    return orders.filter(o => (!s || statusOf(o) === s) && (!q || [o.id, o.orderNumber, field(o, "name"), field(o, "email"), field(o, "phone"), field(o, "address")].join(" ").toLowerCase().includes(q)));
   }
 
-  const next = document.createElement("button");
-  next.className = "page-btn";
-  next.textContent = "›";
-  next.disabled = currentOrderPage === totalPages;
+  // The customer's browser sends the price, so flag any that differ from the shop.
+  function priceWarnings(o) {
+    return (Array.isArray(o.items) ? o.items : []).map(i => {
+      const p = products.find(x => x.id === i.productId); if (!p) return "";
+      const v = Store.variantsOf(p), m = v.find(x => x.label === i.size) || (v.length === 1 ? v[0] : null);
+      return m && m.price !== Number(i.price) ? `${i.name}: ordered at ${money(i.price)}, shop price is now ${money(m.price)}` : "";
+    }).filter(Boolean);
+  }
 
-  next.addEventListener("click", () => {
-    currentOrderPage++;
-    renderOrdersPage();
+  function renderOrders() {
+    const list = filteredOrders();
+    orderPage = Math.min(orderPage, lastPage(list.length));
+    $("orders-status").textContent = `${list.length} order${list.length === 1 ? "" : "s"}`;
+    $("orders-body").innerHTML = pageOf(list, orderPage).map(o => {
+      const st = statusOf(o), tel = field(o, "phone").replace(/\D/g, ""), url = safeProofUrl(o), path = proofPath(o), warn = priceWarnings(o);
+      const wa = tel.length === 8 ? "230" + tel : tel;
+      return `<article class="order${st === "pending" || st === "pending_verification" ? " todo" : ""}">
+        <div><b>${esc(o.orderNumber || o.id)}</b> <span class="muted">${o.at ? esc(new Date(o.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })) : ""}</span>
+          ${(Array.isArray(o.items) ? o.items : []).map(i => `<p>${esc(i.quantity || i.qty || 1)} × ${esc(i.displayName || i.name || i.title || "Item")}</p>`).join("")}
+          <p><b>${money(o.total ?? o.totalAmount)}</b> ${esc([o.delivery?.label, o.payment?.label].filter(Boolean).join(", "))}</p>
+          ${warn.map(w => `<p class="warn">${esc(w)}</p>`).join("")}</div>
+        <div><p><b>${esc(field(o, "name"))}</b></p><p>${esc(field(o, "phone"))}</p><p>${esc(field(o, "email"))}</p><p>${esc(field(o, "address"))}</p></div>
+        <div class="acts"><select data-status="${esc(o.id)}" aria-label="Status of order ${esc(o.orderNumber || o.id)}">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}"${k === st ? " selected" : ""}>${l}</option>`).join("")}</select>
+          ${url || path ? `<a class="btn sm primary" target="_blank" rel="noopener"${url ? ` href="${esc(url)}"` : ` data-proof="${esc(path)}"`}>View receipt</a>` : ""}
+          ${wa ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${field(o, "name")}, about your order ${o.orderNumber || ""}: `)}">WhatsApp</a>` : ""}
+          <button class="btn sm danger" type="button" data-del-order="${esc(o.id)}">Delete</button></div></article>`;
+    }).join("") || '<div class="notice"><p>No orders here.</p></div>';
+    pager($("orderPagination"), list.length, orderPage, n => { orderPage = n; renderOrders(); });
+    document.querySelectorAll("[data-proof]").forEach(a => storage.ref(a.dataset.proof).getDownloadURL().then(u => { a.href = u; }).catch(() => { a.replaceWith("Receipt not found"); }));
+  }
+  $("orderSearch").addEventListener("input", () => { orderPage = 1; renderOrders(); });
+  $("orderStatusFilter").addEventListener("change", () => { orderPage = 1; renderOrders(); });
+  $("orders-body").addEventListener("change", async e => {
+    const id = e.target.dataset.status; if (!id) return;
+    try { await rtdb.ref("orders/" + id).update({ status: e.target.value, adminUpdatedAt: new Date().toISOString() }); toast("Status saved"); }
+    catch (err) { toast("Status wasn’t saved: " + err.message); renderOrders(); }
+  });
+  $("orders-body").addEventListener("click", async e => {
+    const id = e.target.dataset.delOrder; if (!id || !confirm("Delete this order for good?")) return;
+    try { await rtdb.ref("orders/" + id).remove(); toast("Order deleted"); } catch (err) { toast("Couldn’t delete: " + err.message); }
   });
 
-  wrap.appendChild(next);
-}
+  $("exportCsvBtn").onclick = () => {
+    // A leading apostrophe stops Excel running text that starts like a formula.
+    const cell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+    const rows = [["Order", "Date", "Name", "Phone", "Email", "Address", "Items", "Method", "Payment", "Subtotal", "Shipping", "Total", "Status"],
+      ...filteredOrders().map(o => [o.orderNumber || o.id, o.at ? new Date(o.at).toISOString() : "", field(o, "name"), field(o, "phone"), field(o, "email"), field(o, "address"), (Array.isArray(o.items) ? o.items : []).map(i => `${i.quantity || i.qty || 1} x ${i.displayName || i.name}`).join("; "), o.delivery?.label, o.payment?.label, o.subtotal, o.shipping, o.total ?? o.totalAmount, STATUS[statusOf(o)] || o.status])];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+    a.download = `orders-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 
-window.__applyOrderFilters = function () {
-  currentOrderPage = 1;
-  applyOrderFilters();
-};
+  /* ---------- Products ---------- */
+  function issuesOf(p) {
+    const list = [], sizes = Array.isArray(p.sizes) ? p.sizes : [], d = Number(p.discountPrice) || 0;
+    if (sizes.some(s => !(Number(s?.price) > 0))) list.push("An option has no price, so it’s hidden in the shop");
+    if (!Store.brandOf(p)) list.push("Brand is missing or isn’t a brand name");
+    if (d && !Store.priceInfo(p).sale) list.push("Sale price isn’t lower than the price");
+    if (sizes.some(s => String(s?.label || "").length > 60)) list.push("An option name is very long");
+    return list;
+  }
 
-$("orderSearch")?.addEventListener("input", window.__applyOrderFilters);
-$("orderStatusFilter")?.addEventListener("change", window.__applyOrderFilters);
-
-document.addEventListener("click", async e => {
-  const setBtn = e.target.closest("[data-set-status]");
-  const delBtn = e.target.closest("[data-delete-id]");
-
-  if (setBtn) {
-    const id = setBtn.dataset.id;
-    const next = setBtn.dataset.setStatus;
-
+  async function loadProducts() {
+    $("product-count").textContent = "Loading products";
     try {
-      await firebase.database().ref(`orders/${id}`).update({
-        status: next,
-        adminUpdatedAt: new Date().toISOString()
-      });
-    } catch (err) {
-      alert("Failed to update status: " + err.message);
-    }
+      const snap = await db.collection("products").get();
+      products = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      $("brandList").innerHTML = [...new Set([...Store.BRANDS.map(b => b[0]), ...products.map(Store.brandOf)])].filter(Boolean).sort().map(b => `<option value="${esc(b)}">`).join("");
+      renderProducts(); renderOrders();
+    } catch (e) { console.error(e); $("product-count").textContent = "Products couldn’t load: " + e.message; }
   }
 
-  if (delBtn) {
-    const id = delBtn.dataset.deleteId;
-    if (!confirm("Delete this order?")) return;
+  function renderProducts() {
+    const f = $("filterCategory").value, q = $("productSearch").value.trim();
+    let list = products.filter(p => f === "all" || (f === "_fix" ? issuesOf(p).length : f === "_out" ? Store.isOut(p) : f === "_hidden" ? !p.active : Store.categoryOf(p) === f));
+    if (q) list = Store.searchProducts(list, q);
+    productPage = Math.min(productPage, lastPage(list.length));
+    $("product-count").textContent = `${list.length} product${list.length === 1 ? "" : "s"}`;
+    $("tableBody").innerHTML = pageOf(list, productPage).map(p => {
+      const out = Store.isOut(p);
+      return `<div class="item${out ? " out" : ""}"><img src="${esc(Store.imagesOf(p)[0])}" alt="" loading="lazy">
+        <div><b>${esc(p.name)}</b><div class="muted">${esc([Store.brandOf(p) || p.brand, p.category, out && "sold out", !p.active && "hidden"].filter(Boolean).join(", "))}</div><div>${Store.priceHTML(p)}</div>${issuesOf(p).map(i => `<div class="warn">${esc(i)}</div>`).join("")}</div>
+        <div class="acts"><button class="btn sm" type="button" data-act="edit" data-id="${esc(p.id)}">Edit</button><button class="btn sm" type="button" data-act="stock" data-id="${esc(p.id)}">${out ? "Mark in stock" : "Mark sold out"}</button><button class="btn sm danger" type="button" data-act="delete" data-id="${esc(p.id)}">Delete</button></div></div>`;
+    }).join("") || '<div class="notice"><p>No products here.</p></div>';
+    pager($("productPagination"), list.length, productPage, n => { productPage = n; renderProducts(); });
+  }
+  ["productSearch", "filterCategory"].forEach(id => $(id).addEventListener("input", () => { productPage = 1; renderProducts(); }));
+  $("refreshBtn").onclick = loadProducts;
 
+  $("tableBody").addEventListener("click", async e => {
+    const b = e.target.closest("[data-act]"); if (!b) return;
+    const p = products.find(x => x.id === b.dataset.id), ref = db.collection("products").doc(p.id);
     try {
-      await firebase.database().ref(`orders/${id}`).remove();
-    } catch (err) {
-      alert("Failed to delete: " + err.message);
-    }
-  }
-});
-
-const site = {
-  heroTitle: $("site-heroTitle"),
-  heroSubtitle: $("site-heroSubtitle"),
-  featuredCategory: $("site-featuredCategory"),
-  showFeatured: $("site-showFeatured"),
-  banner: $("site-banner"),
-  bannerPreview: $("site-banner-preview"),
-  gallery: $("site-gallery"),
-  galleryPreview: $("site-gallery-preview"),
-  saveBtn: $("site-save"),
-  reloadBtn: $("site-reload"),
-  status: $("site-status")
-};
-
-const siteDocRef = db.collection("site").doc("home");
-
-async function loadSite() {
-  if (!site.heroTitle || !site.heroSubtitle || !site.featuredCategory || !site.showFeatured) return;
-
-  try {
-    site.status.textContent = "Loading…";
-
-    const snap = await siteDocRef.get();
-    const data = snap.data() || {};
-
-    site.heroTitle.value = data.heroTitle || "";
-    site.heroSubtitle.value = data.heroSubtitle || "";
-    site.featuredCategory.value = data.featuredCategory || "perfume";
-    site.showFeatured.checked = !!data.showFeatured;
-
-    site.bannerPreview.innerHTML = data.bannerImage
-      ? `<img src="${esc(data.bannerImage)}" style="width:120px;height:120px;object-fit:cover;border-radius:8px;border:1px solid #ccc">`
-      : "";
-
-    site.galleryPreview.innerHTML = Array.isArray(data.gallery)
-      ? data.gallery
-          .map(u => `<img src="${esc(u)}" style="width:86px;height:86px;border-radius:8px;border:1px solid #ccc;object-fit:cover">`)
-          .join("")
-      : "";
-
-    site.status.textContent = "Ready.";
-  } catch (e) {
-    console.error(e);
-    site.status.textContent = "Error loading site settings.";
-  }
-}
-
-site.reloadBtn?.addEventListener("click", loadSite);
-
-site.saveBtn?.addEventListener("click", async () => {
-  try {
-    site.status.textContent = "Saving…";
-
-    let bannerUrl = "";
-    let galleryUrls = [];
-
-    if (site.banner?.files?.length) {
-      bannerUrl = await uploadToFirebase(site.banner.files[0], "site/banner");
-    }
-
-    if (site.gallery?.files?.length) {
-      galleryUrls = await Promise.all(
-        [...site.gallery.files].map(f => uploadToFirebase(f, "site/gallery"))
-      );
-    }
-
-    const data = {
-      heroTitle: site.heroTitle.value.trim(),
-      heroSubtitle: site.heroSubtitle.value.trim(),
-      featuredCategory: site.featuredCategory.value.trim(),
-      showFeatured: site.showFeatured.checked
-    };
-
-    if (bannerUrl) data.bannerImage = bannerUrl;
-    if (galleryUrls.length) data.gallery = galleryUrls;
-
-    await siteDocRef.set(data, { merge: true });
-
-    site.status.textContent = "Saved ✓";
-    loadSite();
-  } catch (e) {
-    console.error(e);
-    site.status.textContent = "Save failed: " + e.message;
-  }
-});
-
-const nameEl = $("name");
-const priceEl = $("price");
-const discountPriceEl = $("discountPrice");
-const brandEl = $("brand");
-const subcategoryEl = $("subcategory");
-const sizesEl = $("sizes");
-const descEl = $("description");
-const categoryEl = $("category");
-const activeEl = $("active");
-const imagesEl = $("images");
-
-const variantRows = $("variantRows");
-const addVariantBtn = $("addVariantBtn");
-
-const tableBody = $("tableBody");
-const filterCategory = $("filterCategory");
-const productSearch = $("productSearch");
-const productsPerPage = $("productsPerPage");
-const productPagination = $("productPagination");
-
-const refreshBtn = $("refreshBtn");
-const resetBtn = $("resetBtn");
-const saveBtn = $("saveBtn");
-const docIdEl = $("docId");
-
-function addVariantRow(label = "", price = "") {
-  if (!variantRows) return;
-
-  const row = document.createElement("div");
-  row.className = "variant-row";
-
-  row.innerHTML = `
-    <div>
-      <label>Variant / Size</label>
-      <input class="variant-label" type="text" placeholder="Example: 100ml, Small, Red" value="${esc(label)}">
-    </div>
-
-    <div>
-      <label>Price Rs</label>
-      <input class="variant-price" type="number" placeholder="450" value="${esc(price)}">
-    </div>
-
-    <button type="button" class="btn danger remove-variant">Remove</button>
-  `;
-
-  variantRows.appendChild(row);
-
-  row.querySelector(".remove-variant").addEventListener("click", () => {
-    row.remove();
-    syncVariantsToTextarea();
-  });
-
-  row.querySelectorAll("input").forEach(input => {
-    input.addEventListener("input", syncVariantsToTextarea);
-  });
-
-  syncVariantsToTextarea();
-}
-
-function getVariantsFromRows() {
-  const rows = Array.from(document.querySelectorAll(".variant-row"));
-
-  return rows
-    .map(row => {
-      const label = row.querySelector(".variant-label")?.value.trim() || "";
-      const price = Number(row.querySelector(".variant-price")?.value || 0);
-      return { label, price };
-    })
-    .filter(v => v.label && Number.isFinite(v.price) && v.price > 0);
-}
-
-function syncVariantsToTextarea() {
-  const variants = getVariantsFromRows();
-
-  if (sizesEl) {
-    sizesEl.value = variants.map(v => `${v.label} | ${v.price}`).join("\n");
-  }
-}
-
-function loadVariantsIntoRows(sizes = []) {
-  if (!variantRows) return;
-
-  variantRows.innerHTML = "";
-
-  if (Array.isArray(sizes) && sizes.length) {
-    sizes.forEach(s => addVariantRow(s.label || "", s.price || ""));
-  } else {
-    addVariantRow("", "");
-  }
-
-  syncVariantsToTextarea();
-}
-
-addVariantBtn?.addEventListener("click", () => {
-  addVariantRow("", "");
-});
-
-function resetForm() {
-  if (docIdEl) docIdEl.value = "";
-  if (nameEl) nameEl.value = "";
-  if (priceEl) priceEl.value = "";
-  if (discountPriceEl) discountPriceEl.value = "";
-  if (brandEl) brandEl.value = "";
-  if (subcategoryEl) subcategoryEl.value = "";
-  if (sizesEl) sizesEl.value = "";
-  if (descEl) descEl.value = "";
-  if (categoryEl) categoryEl.value = "perfume";
-  if (activeEl) activeEl.checked = true;
-  if (imagesEl) imagesEl.value = "";
-
-  loadVariantsIntoRows([]);
-}
-
-resetBtn?.addEventListener("click", resetForm);
-
-function getProductsPerPage() {
-  return Number(productsPerPage?.value || 10);
-}
-
-function applyProductFilters() {
-  const cat = normalizeCategory(filterCategory?.value || "all");
-  const q = String(productSearch?.value || "").toLowerCase().trim();
-
-  filteredProducts = allProducts.filter(item => {
-    const p = item.data;
-
-    const matchesCategory =
-      cat === "all" || normalizeCategory(p.category) === cat;
-
-    const haystack = [
-      p.name,
-      p.brand,
-      p.subcategory,
-      p.category,
-      p.description
-    ].join(" ").toLowerCase();
-
-    const matchesSearch = !q || haystack.includes(q);
-
-    return matchesCategory && matchesSearch;
-  });
-
-  currentPage = 1;
-  renderProductsTable();
-}
-
-function renderProductsTable() {
-  const perPage = getProductsPerPage();
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / perPage));
-
-  if (!tableBody) return;
-
-  if (currentPage > totalPages) currentPage = totalPages;
-  if (currentPage < 1) currentPage = 1;
-
-  tableBody.innerHTML = "";
-
-  if (!filteredProducts.length) {
-    tableBody.innerHTML = `<tr><td colspan="9">No products found</td></tr>`;
-    if (productPagination) productPagination.innerHTML = "";
-    return;
-  }
-
-  const start = (currentPage - 1) * perPage;
-  const pageItems = filteredProducts.slice(start, start + perPage);
-
-  pageItems.forEach(item => {
-    const doc = item;
-    const p = item.data;
-
-    const img = p.imageURL || p.images?.[0] || "";
-    const isOut = String(p.stockStatus || "").toLowerCase() === "out";
-
-    const tr = document.createElement("tr");
-    tr.style.opacity = isOut ? "0.5" : "1";
-
-    tr.innerHTML = `
-      <td>
-        ${img ? `<img src="${esc(img)}" width="60" height="60" style="object-fit:cover;border-radius:6px">` : ""}
-      </td>
-
-      <td>
-        <strong>${esc(p.name)}</strong>
-        <div class="muted">${esc(p.brand || "")}</div>
-      </td>
-
-      <td>${esc(p.category || "-")}</td>
-      <td>${esc(p.subcategory || "-")}</td>
-      <td>${renderSizes(p.sizes)}</td>
-      <td>Rs${Number(p.basePrice || 0).toFixed(2)}</td>
-      <td>${p.discountPrice ? `Rs${Number(p.discountPrice).toFixed(2)}` : "-"}</td>
-      <td>${p.active ? "Yes" : "No"}</td>
-
-      <td>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn sm edit" data-id="${esc(doc.id)}">Edit</button>
-          <button class="btn sm danger delete" data-id="${esc(doc.id)}">Delete</button>
-          <button class="btn sm stock" data-id="${esc(doc.id)}" data-status="${isOut ? "out" : "in"}">
-            ${isOut ? "Set In Stock" : "Set Out of Stock"}
-          </button>
-        </div>
-      </td>
-    `;
-
-    tableBody.appendChild(tr);
-  });
-
-  bindProductButtons();
-  renderPagination(totalPages);
-}
-
-function renderPagination(totalPages) {
-  if (!productPagination) return;
-
-  productPagination.innerHTML = "";
-
-  if (totalPages <= 1) return;
-
-  const prev = document.createElement("button");
-  prev.className = "page-btn";
-  prev.textContent = "‹";
-  prev.disabled = currentPage === 1;
-
-  prev.addEventListener("click", () => {
-    currentPage--;
-    renderProductsTable();
-  });
-
-  productPagination.appendChild(prev);
-
-  for (let i = 1; i <= totalPages; i++) {
-    const btn = document.createElement("button");
-    btn.className = "page-btn" + (i === currentPage ? " active" : "");
-    btn.textContent = i;
-
-    btn.addEventListener("click", () => {
-      currentPage = i;
-      renderProductsTable();
-    });
-
-    productPagination.appendChild(btn);
-  }
-
-  const next = document.createElement("button");
-  next.className = "page-btn";
-  next.textContent = "›";
-  next.disabled = currentPage === totalPages;
-
-  next.addEventListener("click", () => {
-    currentPage++;
-    renderProductsTable();
-  });
-
-  productPagination.appendChild(next);
-}
-
-function bindProductButtons() {
-  $$(".edit").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      const snap = await db.collection("products").doc(btn.dataset.id).get();
-      if (!snap.exists) return;
-
-      const p = snap.data();
-
-      if (docIdEl) docIdEl.value = snap.id;
-      if (nameEl) nameEl.value = p.name || "";
-      if (priceEl) priceEl.value = p.basePrice || "";
-      if (discountPriceEl) discountPriceEl.value = p.discountPrice || "";
-      if (brandEl) brandEl.value = p.brand || "";
-      if (subcategoryEl) subcategoryEl.value = p.subcategory || "";
-      if (descEl) descEl.value = p.description || "";
-      if (categoryEl) categoryEl.value = normalizeCategory(p.category);
-      if (activeEl) activeEl.checked = !!p.active;
-
-      loadVariantsIntoRows(p.sizes || []);
-
-      productSection?.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-      });
-    });
-  });
-
-  $$(".delete").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      if (!confirm("Delete this product?")) return;
-
-      await db.collection("products").doc(btn.dataset.id).delete();
-      await loadProducts();
-    });
-  });
-
-  $$(".stock").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      const id = btn.dataset.id;
-      const next = btn.dataset.status === "out" ? "in" : "out";
-
-      await db.collection("products").doc(id).set(
-        { stockStatus: next },
-        { merge: true }
-      );
-
-      await loadProducts();
-    });
-  });
-}
-
-async function loadProducts() {
-  if (!tableBody) return;
-
-  try {
-    tableBody.innerHTML = `<tr><td colspan="9">Loading…</td></tr>`;
-
-    const snap = await db.collection("products").get();
-
-    allProducts = snap.docs.map(doc => ({
-      id: doc.id,
-      data: doc.data() || {}
-    }));
-
-    allProducts.sort((a, b) => {
-      const an = String(a.data.name || "").toLowerCase();
-      const bn = String(b.data.name || "").toLowerCase();
-      return an.localeCompare(bn);
-    });
-
-    applyProductFilters();
-  } catch (e) {
-    console.error(e);
-    tableBody.innerHTML = `<tr><td colspan="9">Error loading products: ${esc(e.message)}</td></tr>`;
-  }
-}
-
-refreshBtn?.addEventListener("click", loadProducts);
-filterCategory?.addEventListener("change", applyProductFilters);
-productSearch?.addEventListener("input", applyProductFilters);
-
-productsPerPage?.addEventListener("change", () => {
-  currentPage = 1;
-  renderProductsTable();
-});
-
-saveBtn?.addEventListener("click", async () => {
-  try {
-    syncVariantsToTextarea();
-
-    const id = docIdEl.value || db.collection("products").doc().id;
-    const sizes = getVariantsFromRows();
-
-    const basePrice = Number(priceEl.value || 0);
-    const discountPrice = discountPriceEl?.value
-      ? Number(discountPriceEl.value)
-      : null;
-
-    const data = {
-      name: nameEl.value.trim(),
-      basePrice,
-      discountPrice,
-      brand: brandEl.value.trim(),
-      subcategory: normalizeSubcategory(subcategoryEl?.value),
-      sizes,
-      description: descEl.value.trim(),
-      category: normalizeCategory(categoryEl.value),
-      active: activeEl.checked,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    };
-
-    if (!data.name) return alert("Product name is required.");
-    if (!data.category) return alert("Category is required.");
-    if (!data.basePrice || data.basePrice <= 0) return alert("Base price is required.");
-
-    if (discountPrice && discountPrice >= basePrice) {
-      return alert("Discount price must be lower than base price.");
-    }
-
-    if (!sizes.length) {
-      const useBase = confirm("No variants added. Use base price as one default variant?");
-
-      if (useBase) {
-        data.sizes = [{ label: "Default", price: basePrice }];
+      if (b.dataset.act === "edit") editProduct(p);
+      if (b.dataset.act === "stock") {
+        const change = { stockStatus: Store.isOut(p) ? "in" : "out" };
+        if (change.stockStatus === "in" && "stock" in p) change.stock = firebase.firestore.FieldValue.delete(); // An old count of 0 would keep it sold out.
+        await ref.update(change);
+        p.stockStatus = change.stockStatus; if (change.stock) delete p.stock;
+        renderProducts(); toast(change.stockStatus === "in" ? "Marked in stock" : "Marked sold out");
       }
-    }
+      if (b.dataset.act === "delete" && confirm(`Delete “${p.name}” for good?`)) {
+        await ref.delete(); products = products.filter(x => x !== p); renderProducts(); toast("Product deleted");
+      }
+    } catch (err) { console.error(err); toast("That didn’t save: " + err.message); }
+  });
 
-    if (!docIdEl.value) {
-      data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-    }
+  function addVariant(label = "", price = "") {
+    const row = document.createElement("div"); row.className = "variant-row";
+    row.innerHTML = `<input class="v-label" aria-label="Size or shade" placeholder="e.g. 100ml" value="${esc(label)}"><input class="v-price" aria-label="Price in rupees" type="number" min="0" step="any" placeholder="Price" value="${esc(price)}"><button type="button" class="btn sm">Remove</button>`;
+    row.querySelector("button").onclick = () => row.remove();
+    $("variantRows").appendChild(row);
+    return row;
+  }
+  $("addVariantBtn").onclick = () => addVariant("", $("price").value).querySelector("input").focus();
 
-    if (imagesEl.files.length) {
-      const urls = await Promise.all(
-        [...imagesEl.files].map(f => uploadToFirebase(f, "products"))
-      );
+  function resetForm() {
+    $("productForm").reset(); $("docId").value = ""; $("variantRows").innerHTML = $("image-preview").innerHTML = "";
+    $("form-title").textContent = "Add a product"; $("form-error").textContent = $("image-note").textContent = "";
+  }
+  $("resetBtn").onclick = resetForm;
 
-      data.images = urls;
-      data.imageURL = urls[0];
-    }
-
-    await db.collection("products").doc(id).set(data, { merge: true });
-
-    alert("Saved ✓");
-
+  function editProduct(p) {
     resetForm();
-    await loadProducts();
-  } catch (e) {
-    alert("Save failed: " + e.message);
-    console.error(e);
-  }
-});
-
-auth.onAuthStateChanged(user => {
-  const logged = !!user;
-
-  logged ? hide(loginBtn) : show(loginBtn);
-  logged ? show(logoutBtn) : hide(logoutBtn);
-
-  if (!logged) {
-    if (authStatus) authStatus.textContent = "Please sign in.";
-  } else if (canSeeAdmin(user)) {
-    if (authStatus) authStatus.textContent = `Signed in as ${user.email || user.uid}`;
-  } else {
-    if (authStatus) authStatus.textContent = "Access denied.";
+    $("docId").value = p.id; $("form-title").textContent = "Edit " + p.name;
+    $("name").value = p.name || ""; $("brand").value = Store.brandOf(p) || p.brand || ""; $("subcategory").value = p.subcategory || "";
+    $("category").value = Store.categoryOf(p); $("description").value = p.description || ""; $("active").checked = !!p.active;
+    $("price").value = p.basePrice || Store.priceInfo(p).base || ""; $("discountPrice").value = p.discountPrice || "";
+    (p.sizes || []).filter(s => s?.label !== "Default" || p.sizes.length > 1).forEach(s => addVariant(s.label || "", s.price || ""));
+    $("image-preview").innerHTML = Store.imagesOf(p).map(u => `<img src="${esc(u)}" alt="">`).join("");
+    $("image-note").textContent = "Choosing new photos replaces the ones below.";
+    openTab("edit");
   }
 
-  const allowed = logged && canSeeAdmin(user);
-
-  allowed ? show(btnSeeOrders) : hide(btnSeeOrders);
-
-  if (allowed) {
-    if (dashboardWrap) dashboardWrap.style.display = "block";
-    if (siteSection) siteSection.style.display = "block";
-    if (productSection) productSection.style.display = "block";
-    if (listSection) listSection.style.display = "block";
-
-    loadVariantsIntoRows([]);
-    loadSite();
-    loadProducts();
-  } else {
-    if (dashboardWrap) dashboardWrap.style.display = "none";
-    if (siteSection) siteSection.style.display = "none";
-    if (productSection) productSection.style.display = "none";
-    if (listSection) listSection.style.display = "none";
-
-    hide(ordersSection);
-    hide(btnBack);
+  // Phone photos are several megabytes. Shrinking them first keeps the shop fast.
+  async function shrink(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+    try {
+      const img = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    } catch { return file; }
   }
-});
+  async function upload(original, folder) {
+    const file = await shrink(original);
+    const ref = storage.ref(`${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${file.name.replace(/[^\w.-]/g, "-").toLowerCase()}`);
+    await ref.put(file, { contentType: file.type, cacheControl: "public,max-age=31536000" });
+    return ref.getDownloadURL();
+  }
+
+  $("productForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const fail = m => { $("form-error").textContent = m; };
+    fail("");
+    const id = $("docId").value, base = Number($("price").value), sale = Number($("discountPrice").value) || null, files = [...$("images").files];
+    const rows = [...document.querySelectorAll(".variant-row")].map(r => ({ label: r.querySelector(".v-label").value.trim(), price: Number(r.querySelector(".v-price").value) || 0 })).filter(v => v.label || v.price);
+    if (rows.some(v => !v.label || v.price <= 0)) return fail("Every size or shade needs a name and a price above 0.");
+    if (new Set(rows.map(v => v.label.toLowerCase())).size !== rows.length) return fail("Two options have the same name.");
+    const sizes = rows.length ? rows : [{ label: "Default", price: base }];
+    if (sale && sizes.some(v => sale >= v.price)) return fail("The sale price must be lower than the price of every option.");
+    if (sale && new Set(sizes.map(v => v.price)).size > 1 && !confirm(`The sale price of ${money(sale)} will apply to every option, even the larger ones. Save anyway?`)) return;
+    if (!id && !files.length) return fail("Add at least one photo.");
+
+    const btn = $("saveBtn"); btn.disabled = true; btn.textContent = files.length ? "Uploading photos…" : "Saving…";
+    try {
+      const data = { name: $("name").value.trim(), brand: $("brand").value.trim(), category: $("category").value, subcategory: $("subcategory").value.trim(), description: $("description").value.trim(), basePrice: base, discountPrice: sale, sizes, active: $("active").checked, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+      if (!id) data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      if (files.length) { data.images = await Promise.all(files.map(f => upload(f, "products"))); data.imageURL = data.images[0]; }
+      const col = db.collection("products");
+      await (id ? col.doc(id) : col.doc()).set(data, { merge: true });
+      localStorage.removeItem("bbb-catalogue-v1");
+      toast("Product saved"); resetForm(); await loadProducts();
+      if (id) openTab("products");
+    } catch (err) { console.error(err); fail("The product wasn’t saved: " + err.message); }
+    btn.disabled = false; btn.textContent = "Save product";
+  });
+
+  /* ---------- Homepage ---------- */
+  const siteRef = db.collection("site").doc("home");
+  async function loadSite() {
+    try {
+      const d = (await siteRef.get()).data() || {};
+      $("site-heroTitle").value = d.heroTitle || ""; $("site-heroSubtitle").value = d.heroSubtitle || "";
+      $("site-featuredCategory").value = d.featuredCategory || "perfume"; $("site-showFeatured").checked = !!d.showFeatured;
+      $("site-banner-preview").innerHTML = d.bannerImage ? `<img src="${esc(d.bannerImage)}" alt="">` : "";
+      $("site-gallery-preview").innerHTML = (d.gallery || []).map(u => `<img src="${esc(u)}" alt="">`).join("");
+    } catch (e) { console.error(e); toast("Homepage settings couldn’t load."); }
+  }
+  $("siteForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = $("site-save"); btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const data = { heroTitle: $("site-heroTitle").value.trim(), heroSubtitle: $("site-heroSubtitle").value.trim(), featuredCategory: $("site-featuredCategory").value, showFeatured: $("site-showFeatured").checked };
+      if ($("site-banner").files[0]) data.bannerImage = await upload($("site-banner").files[0], "site/banner");
+      if ($("site-gallery").files.length) data.gallery = await Promise.all([...$("site-gallery").files].map(f => upload(f, "site/gallery")));
+      await siteRef.set(data, { merge: true });
+      $("site-banner").value = $("site-gallery").value = ""; toast("Homepage saved"); loadSite();
+    } catch (err) { console.error(err); toast("Homepage wasn’t saved: " + err.message); }
+    btn.disabled = false; btn.textContent = "Save homepage";
+  });
+})();

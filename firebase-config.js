@@ -23,4 +23,4 @@ window.auth = firebase.auth ? firebase.auth() : undefined;
 window.db   = firebase.firestore ? firebase.firestore() : undefined;
 window.rtdb = firebase.database ? firebase.database() : undefined;
 
-console.log('✅ Firebase ready', { apps: firebase.apps.length, hasDb: !!window.db });
+

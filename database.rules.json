@@ -1,8 +1,10 @@
 {
   "rules": {
-    ".read": true,
     "orders": {
-      ".write": true
+      ".read": "auth != null && (auth.uid == 'nyQYzolZI2fLFqIkAPNHHbcSJ2p1' || auth.uid == 'w5jtigflSVezQwUvnsgM7AY4ZK73')",
+      "$orderId": {
+        ".write": "(!data.exists()) || (data.exists() && auth != null && (auth.uid == 'nyQYzolZI2fLFqIkAPNHHbcSJ2p1' || auth.uid == 'w5jtigflSVezQwUvnsgM7AY4ZK73'))"
+      }
     }
   }
 }

@@ -1,127 +1,109 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Category – B’s Beauty Blossom</title>
-
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css"/>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop | B’s Beauty Blossom</title>
+<meta name="description" content="Shop perfume, skincare, cosmetics, body care, jewellery and gifts in Mauritius.">
+<meta name="theme-color" content="#f9e4ea">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=Figtree:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="22.jpg">
 </head>
-
 <body>
-
-<header>
-  <nav class="navbar">
-    <div class="logo">
-      <a href="index.html"><span class="logo-mark">B’s</span> Beauty Blossom</a>
-    </div>
-
-    <ul class="nav-links">
-      <li class="nav-close" aria-label="Close menu">&times;</li>
-
-      <li><a href="index.html">Home</a></li>
-      <li><a data-category-link="perfume" href="category.html?type=perfume">Perfume</a></li>
-      <li><a data-category-link="body" href="category.html?type=body">Body</a></li>
-      <li><a data-category-link="skincare" href="category.html?type=skincare">Skincare</a></li>
-      <li><a data-category-link="cosmetics" href="category.html?type=cosmetics">Cosmetics</a></li>
-      <li><a data-category-link="jewellery" href="category.html?type=jewellery">Jewellery</a></li>
-      <li><a data-category-link="gift" href="category.html?type=gift">Gift</a></li>
-
-      <li><a href="cart.html">🛒 Cart (<span id="cart-count">0</span>)</a></li>
-      <li><a href="admin.html">Admin</a></li>
-    </ul>
-
-    <div class="hamburger" aria-label="menu" aria-expanded="false">&#9776;</div>
-  </nav>
-
-  <div id="nav-overlay"></div>
-</header>
-
-<div class="section" style="padding-top:16px">
-  <div class="search-container">
-    <input type="text" id="search-bar" placeholder="Search by brand or product name…">
-    <ul id="search-suggestions"></ul>
-  </div>
-</div>
-
-<section class="section">
-  <h1 id="category-title">Products</h1>
-
-  <div class="card" style="display:flex;gap:10px;align-items:center;justify-content:flex-end">
-    <label class="muted" for="sort">Sort</label>
-    <select id="sort" style="max-width:180px">
-      <option value="default">Recommended</option>
-      <option value="name-asc">Name: A → Z</option>
-      <option value="price-asc">Price: Low to High</option>
-      <option value="price-desc">Price: High to Low</option>
-    </select>
-  </div>
-
-  <div id="product-grid"></div>
-</section>
-
-<footer class="site-footer">
-  <p>© 2025 B’s Beauty Blossom • All rights reserved</p>
-</footer>
-
+<header id="site-header"></header>
+<main id="main" class="wrap block">
+  <h1 id="title">Shop</h1>
+  <p class="muted" id="count" role="status">Loading products</p>
+  <form class="filters" id="filters">
+    <div><label for="f-brand">Brand</label><select id="f-brand"><option value="">All brands</option></select></div>
+    <div><label for="f-price">Price</label><select id="f-price"><option value="">Any price</option><option value="0-1000">Up to Rs 1,000</option><option value="1000-2000">Rs 1,000 to 2,000</option><option value="2000-4000">Rs 2,000 to 4,000</option><option value="4000-">Rs 4,000 and up</option></select></div>
+    <div class="sort"><label for="f-sort">Sort by</label><select id="f-sort"><option value="new">Newest</option><option value="low">Price, low to high</option><option value="high">Price, high to low</option><option value="name">Name</option></select></div>
+    <label class="check"><input type="checkbox" id="f-stock"> In stock</label>
+    <label class="check"><input type="checkbox" id="f-sale"> On sale</label>
+  </form>
+  <div class="grid" id="grid"></div>
+  <div class="more"><button class="btn" id="more" type="button" hidden>Show more</button></div>
+</main>
+<footer id="site-footer"></footer>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-
+<script src="store.js"></script>
 <script>
-  const params = new URLSearchParams(window.location.search);
+(async function () {
+  const { $, esc, card, brandOf, priceInfo, isOut } = Store;
+  const params = new URLSearchParams(location.search);
+  const names = { all: "All products", new: "New in", sale: "Sale", ...Object.fromEntries(Store.CATEGORIES) };
+  const q = (params.get("q") || "").trim();
+  let type = (params.get("type") || (q ? "all" : "perfume")).toLowerCase();
+  if (type === "jewelry") type = "jewellery";
+  if (!names[type]) type = "all";
+  const heading = q ? `Results for “${q}”` : (type === "all" && params.get("brand")) || names[type];
+  $("#title").textContent = heading;
+  document.title = `${heading} | B’s Beauty Blossom`;
 
-  const allowedCategories = [
-    "perfume",
-    "body",
-    "skincare",
-    "cosmetics",
-    "jewellery",
-    "gift"
-  ];
+  const f = { brand: $("#f-brand"), price: $("#f-price"), sort: $("#f-sort"), stock: $("#f-stock"), sale: $("#f-sale") };
+  if (q) { f.sort.insertAdjacentHTML("afterbegin", '<option value="best">Best match</option>'); }
+  f.sort.value = params.get("sort") || (q ? "best" : "new");
+  if (!f.sort.value) f.sort.selectedIndex = 0;
+  f.price.value = params.get("price") || ""; f.stock.checked = params.has("stock"); f.sale.checked = params.has("sale");
+  if (type === "sale") f.sale.closest("label").hidden = true;
 
-  let selectedCategory = (params.get("type") || "perfume").toLowerCase();
-
-  if (!allowedCategories.includes(selectedCategory)) {
-    selectedCategory = "perfume";
+  $("#grid").innerHTML = Store.skeleton(8);
+  let items = [], shown = 24;
+  try {
+    items = type === "new" ? await Store.loadNewest(60) : type === "sale" ? await Store.loadSale() : type === "all" ? await Store.loadAll() : await Store.loadCategory(type);
+    if (q) items = Store.searchProducts(items, q);
+  } catch (e) {
+    console.error(e);
+    $("#count").textContent = ""; $("#grid").innerHTML = Store.problem("Products couldn’t load. Check your connection.");
+    return;
   }
 
-  const categoryNames = {
-    perfume: "Perfume",
-    body: "Body",
-    skincare: "Skincare",
-    cosmetics: "Cosmetics",
-    jewellery: "Jewellery",
-    gift: "Gift"
-  };
+  const counts = {};
+  items.forEach(p => { const b = brandOf(p); if (b) counts[b] = (counts[b] || 0) + 1; });
+  f.brand.innerHTML += Object.keys(counts).sort((a, b) => a.localeCompare(b)).map(b => `<option value="${esc(b)}">${esc(b)} (${counts[b]})</option>`).join("");
+  f.brand.value = params.get("brand") || "";
+  if (f.brand.selectedIndex < 0) f.brand.value = "";
 
-  window.PRODUCT_CATEGORY = selectedCategory;
-  window.GROUP_BY_BRAND = true;
-
-  document.title = categoryNames[selectedCategory] + " – B’s Beauty Blossom";
-
-  document.addEventListener("DOMContentLoaded", function () {
-    const heading = document.getElementById("category-title");
-    if (heading) heading.textContent = categoryNames[selectedCategory];
-
-    document.querySelectorAll("[data-category-link]").forEach(link => {
-      if (link.dataset.categoryLink === selectedCategory) {
-        link.classList.add("active");
-      }
+  function render() {
+    const [min, max] = f.price.value.split("-").map(Number);
+    let list = items.filter(p => {
+      const price = priceInfo(p).price;
+      return (!f.brand.value || brandOf(p) === f.brand.value) && (!f.stock.checked || !isOut(p)) && (!f.sale.checked || priceInfo(p).sale) &&
+        (!f.price.value || (price >= min && (!max || price <= max)));
     });
-  });
+    const by = {
+      new: (a, b) => b.createdAt - a.createdAt, low: (a, b) => priceInfo(a).price - priceInfo(b).price,
+      high: (a, b) => priceInfo(b).price - priceInfo(a).price, name: (a, b) => String(a.name).localeCompare(String(b.name))
+    }[f.sort.value];
+    if (by) list.sort(by);
+    list = [...list.filter(p => !isOut(p)), ...list.filter(isOut)]; // Sold-out items go last.
+    $("#count").textContent = `${list.length} product${list.length === 1 ? "" : "s"}`;
+    $("#grid").innerHTML = list.slice(0, shown).map(card).join("") || `<div class="notice"><p>${items.length ? "No products match these filters." : q ? "We couldn’t find that. Try a shorter search, or ask us on WhatsApp." : "Nothing here yet. New products are added often."}</p>${items.length ? '<button class="btn" type="button" id="clear">Clear filters</button>' : `<a class="btn" href="${Store.waLink(q ? "Hi! Do you have " + q + "?" : "")}" target="_blank" rel="noopener">Ask on WhatsApp</a>`}</div>`;
+    $("#more").hidden = list.length <= shown;
+    const c = $("#clear"); if (c) c.onclick = () => { f.brand.value = f.price.value = ""; f.stock.checked = f.sale.checked = false; change(); };
+  }
+  function change() {
+    shown = 24;
+    const u = new URLSearchParams({ type }); // Filters live in the address, so Back and shared links keep them.
+    if (q) u.set("q", q);
+    if (f.brand.value) u.set("brand", f.brand.value);
+    if (f.price.value) u.set("price", f.price.value);
+    if (f.sort.value !== (q ? "best" : "new")) u.set("sort", f.sort.value);
+    if (f.stock.checked) u.set("stock", "1");
+    if (f.sale.checked) u.set("sale", "1");
+    history.replaceState(null, "", "?" + u);
+    if (type === "all" && !q) $("#title").textContent = f.brand.value || names.all;
+    render();
+  }
+  $("#filters").addEventListener("change", change);
+  $("#filters").addEventListener("submit", e => e.preventDefault());
+  $("#more").onclick = () => { const at = shown; shown += 24; render(); $("#grid").children[at]?.focus({ preventScroll: true }); };
+  render();
+})();
 </script>
-
-<script src="script.js" defer></script>
-<script src="products.js" defer></script>
-<script src="search.js" defer></script>
-
-<script>
-  document.getElementById("sort")?.addEventListener("change", function () {
-    window.sortCategoryProducts?.(this.value);
-  });
-</script>
-
 </body>
 </html>
