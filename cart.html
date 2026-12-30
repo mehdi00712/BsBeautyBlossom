@@ -1,594 +1,221 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Cart - B’s Beauty Blossom</title>
-
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cart | B’s Beauty Blossom</title>
+<meta name="description" content="Your cart at B’s Beauty Blossom.">
+<meta name="theme-color" content="#f9e4ea">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=Figtree:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-
+<link rel="icon" href="22.jpg">
+</head>
+<body>
+<header id="site-header"></header>
+<main id="main" class="wrap block">
+  <h1 id="title" tabindex="-1">Your cart</h1>
+  <div id="empty" class="notice" style="margin-top:22px" hidden><p>Your cart is empty.</p><a class="btn btn-main" href="category.html?type=new">See what’s new</a></div>
+  <form class="checkout" id="checkout" novalidate hidden>
+    <div>
+      <p id="changes" class="warn" role="status"></p>
+      <div id="lines"></div>
+      <fieldset class="step"><legend>How would you like to get it?</legend>
+        <label class="pick"><input type="radio" name="delivery" value="pickup"><span>Pick up<small>Arrange a time with us on WhatsApp</small></span><b>Free</b></label>
+        <label class="pick"><input type="radio" name="delivery" value="postage"><span>Postage<small>Sent by post to your address</small></span><b data-fee="postage"></b></label>
+        <label class="pick"><input type="radio" name="delivery" value="delivery"><span>Delivery<small>Brought to your address</small></span><b data-fee="delivery"></b></label>
+        <p class="err" id="e-delivery"></p>
+      </fieldset>
+      <fieldset class="step"><legend>Your details</legend>
+        <div class="field"><label for="name">Full name</label><input id="name" autocomplete="name" aria-describedby="e-name"><p class="err" id="e-name"></p></div>
+        <div class="two">
+          <div class="field"><label for="phone">Mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="5819 5560" aria-describedby="e-phone"><p class="err" id="e-phone"></p></div>
+          <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" aria-describedby="e-email"><p class="err" id="e-email"></p></div>
+        </div>
+        <div class="field" id="address-row" hidden><label for="address">Address</label><textarea id="address" rows="2" autocomplete="street-address" placeholder="House, street, town or village" aria-describedby="e-address"></textarea><p class="err" id="e-address"></p></div>
+      </fieldset>
+      <fieldset class="step"><legend>Payment</legend>
+        <label class="pick"><input type="radio" name="payment" value="juice"><span>Juice transfer<small>Pay now and upload your receipt</small></span></label>
+        <label class="pick" id="pay-pickup"><input type="radio" name="payment" value="pickup_payment"><span>Pay at pick up</span></label>
+        <p class="muted" id="juice-only" hidden>Postage and delivery orders are paid by Juice before we send them.</p>
+        <p class="err" id="e-payment"></p>
+        <div class="juice" id="juice" hidden>
+          <dl><dt>Amount</dt><dd id="juice-amount"></dd><dt>Account</dt><dd><span id="account"></span> <button class="link-btn" type="button" id="copy">Copy</button></dd></dl>
+          <div class="field"><label for="proof">Juice receipt</label><input id="proof" type="file" accept="image/*,application/pdf" aria-describedby="e-proof proof-help"><br><small id="proof-help">A screenshot or PDF, under 10 MB</small><p class="err" id="e-proof"></p></div>
+        </div>
+      </fieldset>
+    </div>
+    <aside class="sum" aria-label="Order summary">
+      <div><span>Subtotal</span><span id="subtotal"></span></div><div><span id="ship-label">Postage or delivery</span><span id="shipping"></span></div>
+      <div class="total"><span>Total</span><span id="total"></span></div>
+      <button class="btn btn-main wide" id="place" type="submit">Place order</button><p class="err" id="e-form" role="alert"></p>
+    </aside>
+  </form>
+  <section class="done" id="done" hidden></section>
+</main>
+<footer id="site-footer"></footer>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="firebase-config.js"></script>
-
-<style>
-.old-price-cart{text-decoration:line-through;color:#777;margin-right:6px}
-.new-price-cart{color:#b30000;font-weight:bold}
-.cart-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
-.qty-btn{min-width:34px;padding:6px 10px}
-.proof-box{margin-top:14px;text-align:left}
-.proof-box input{margin-top:8px}
-.proof-help{font-size:.9rem;color:#6b7280;margin-top:6px}
-.checkout-shell{max-width:950px;margin:0 auto}
-.checkout-card{background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 35px rgba(0,0,0,.08);margin-top:18px}
-.checkout-title{font-family:'Playfair Display',serif;margin-bottom:12px}
-.option-box{display:block;padding:13px 15px;border:1px solid #ead8dd;border-radius:14px;margin-bottom:10px;cursor:pointer;background:#fffafb}
-.option-box:hover{border-color:#c96b87}
-.option-box input{margin-right:8px}
-.payment-disabled{opacity:.45;pointer-events:none}
-.order-note{margin-top:10px;font-size:.92rem;color:#6b7280}
-.empty-cart-actions{margin-top:14px}
-@media(max-width:700px){.cart-actions{justify-content:flex-start}.checkout-card{padding:16px}}
-</style>
-</head>
-
-<body>
-
-<header>
-  <nav class="navbar">
-    <div class="logo">
-      <a href="index.html"><span class="logo-mark">B’s</span> Beauty Blossom</a>
-    </div>
-
-    <ul class="nav-links">
-      <li class="nav-close" aria-label="Close menu">&times;</li>
-      <li><a href="index.html">Home</a></li>
-      <li><a href="perfume.html">Perfume</a></li>
-      <li><a href="body.html">Body</a></li>
-      <li><a href="skincare.html">Skincare</a></li>
-      <li><a href="cosmetics.html">Cosmetics</a></li>
-      <li><a href="jewellery.html">Jewellery</a></li>
-      <li><a href="gift.html">Gift</a></li>
-      <li><a class="active" href="cart.html">🛒 Cart (<span id="cart-count">0</span>)</a></li>
-      <li><a href="admin.html">Admin</a></li>
-    </ul>
-
-    <div class="hamburger" aria-label="menu" aria-expanded="false">&#9776;</div>
-  </nav>
-</header>
-
-<section class="section">
-  <div class="checkout-shell">
-    <h1>Cart & Checkout</h1>
-
-    <div id="cart-items" class="cart-list"></div>
-
-    <div class="totals checkout-card">
-      <div class="totals-row"><span>Subtotal</span><span id="subtotal">Rs0</span></div>
-      <div class="totals-row"><span>Shipping</span><span id="shipping">Rs0</span></div>
-      <div class="totals-row"><strong>Total</strong><strong id="total">Rs0</strong></div>
-    </div>
-
-    <form id="checkout-form" class="checkout-card">
-      <h2 class="checkout-title">Delivery Method</h2>
-
-      <label class="option-box">
-        <input type="radio" name="delivery" value="pickup" required>
-        Pick Up — Free
-      </label>
-
-      <label class="option-box">
-        <input type="radio" name="delivery" value="postage">
-        Postage — Rs145
-      </label>
-
-      <label class="option-box">
-        <input type="radio" name="delivery" value="delivery">
-        Delivery — Rs150
-      </label>
-
-      <div id="customer-info" style="display:none;margin-top:18px">
-        <h2 class="checkout-title">Customer Details</h2>
-
-        <div class="row row-2">
-          <div><input type="text" id="name" placeholder="Full Name" required></div>
-          <div><input type="email" id="email" placeholder="Email" required></div>
-        </div>
-
-        <div class="row row-2">
-          <div><input type="tel" id="phone" placeholder="Phone, example: 58195560" required></div>
-          <div id="address-wrap" style="display:none">
-            <input type="text" id="address" placeholder="Delivery / Postage Address">
-          </div>
-        </div>
-
-        <h2 class="checkout-title" style="margin-top:16px">Payment</h2>
-
-        <label class="option-box" id="juice-payment-label">
-          <input type="radio" name="payment" value="juice" required>
-          Juice Payment
-        </label>
-
-        <label class="option-box" id="pickup-payment-label">
-          <input type="radio" name="payment" value="pickup_payment">
-          Pay at Pick Up
-        </label>
-
-        <p id="payment-note" class="order-note" style="display:none">
-          Delivery and postage orders must be paid by Juice before confirmation.
-        </p>
-
-        <div id="juice-info" class="checkout-card" style="display:none;text-align:center">
-          <h3>Juice Payment Instructions</h3>
-          <p>1. Open your Juice app.</p>
-          <p>2. Transfer the total amount to:</p>
-          <p><strong>Account Number: 000450702685</strong></p>
-          <p>3. Upload your payment receipt below.</p>
-
-          <div class="proof-box">
-            <label for="paymentProof"><strong>Upload Payment Proof *</strong></label>
-            <input type="file" id="paymentProof" accept="image/*,.pdf">
-            <div class="proof-help">Upload a Juice screenshot, bank receipt, or PDF proof.</div>
-          </div>
-        </div>
-
-        <button type="submit" id="submit-order" class="btn btn-primary" style="margin-top:16px">
-          Confirm Order
-        </button>
-      </div>
-    </form>
-  </div>
-</section>
-
-<footer class="site-footer">
-  <p>© 2025 B’s Beauty Blossom • All rights reserved</p>
-</footer>
-
-<script src="script.js"></script>
-
+<script src="store.js"></script>
 <script>
 (function () {
-  const list = document.getElementById("cart-items");
-  const subtotalEl = document.getElementById("subtotal");
-  const shippingEl = document.getElementById("shipping");
-  const totalEl = document.getElementById("total");
+  const { $, esc, money, Cart, SHOP } = Store;
+  let items = Cart.get(), blocked = new Set(), checked = false, sending = false, uploaded = null;
+  const picked = n => $(`input[name=${n}]:checked`)?.value || "";
+  const priceOf = i => Number(i.price) || 0;
+  const subtotal = () => items.reduce((s, i) => s + priceOf(i) * Cart.qty(i), 0);
+  const fee = () => SHOP.shipping[picked("delivery")] || 0;
+  document.querySelectorAll("[data-fee]").forEach(el => { el.textContent = money(SHOP.shipping[el.dataset.fee]); });
+  $("#account").textContent = SHOP.juiceAccount;
 
-  const form = document.getElementById("checkout-form");
-  const customerInfo = document.getElementById("customer-info");
-  const addressWrap = document.getElementById("address-wrap");
-  const juiceInfo = document.getElementById("juice-info");
-  const submitBtn = document.getElementById("submit-order");
-  const paymentNote = document.getElementById("payment-note");
-  const pickupPaymentLabel = document.getElementById("pickup-payment-label");
-
-  let cart = [];
-  let subtotal = 0;
-  let shipping = 0;
-  let isSubmitting = false;
-
-  function money(n) {
-    return "Rs" + Number(n || 0).toFixed(0);
+  function render() {
+    $("#empty").hidden = items.length > 0; $("#checkout").hidden = !items.length;
+    $("#lines").innerHTML = items.map((i, n) => `<div class="line"><img src="${esc(i.imageURL || i.image || Store.NO_IMAGE)}" alt="">
+      <div><b>${esc(i.name || i.displayName || "Product")}</b><div class="muted">${esc([i.brand, i.size && i.size !== "Default" ? i.size : ""].filter(Boolean).join(", "))}</div>${blocked.has(i) ? '<p class="warn">No longer available. Remove it to continue.</p>' : ""}</div>
+      <span class="price">${money(priceOf(i) * Cart.qty(i))}</span>
+      <div class="line-tools"><span class="qty"><button type="button" data-step="-1" data-n="${n}" aria-label="One fewer"${Cart.qty(i) < 2 ? " disabled" : ""}>−</button><output>${Cart.qty(i)}</output><button type="button" data-step="1" data-n="${n}" aria-label="One more">+</button></span><button type="button" class="link-btn" data-remove="${n}" aria-label="Remove ${esc(i.name)}">Remove</button></div></div>`).join("");
+    totals();
+  }
+  function totals() {
+    const d = picked("delivery");
+    $("#subtotal").textContent = money(subtotal());
+    $("#ship-label").textContent = { pickup: "Pick up", postage: "Postage", delivery: "Delivery" }[d] || "Postage or delivery";
+    $("#shipping").textContent = d ? (fee() ? money(fee()) : "Free") : "Choose above";
+    $("#total").textContent = $("#juice-amount").textContent = money(subtotal() + fee());
   }
 
-  function getCart() {
-    try {
-      const saved = JSON.parse(localStorage.getItem("cart") || "[]");
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
+  // Prices are saved in the browser, so compare them with the shop before taking an order.
+  async function refresh() {
+    const notes = [], stop = new Set();
+    await Promise.all(items.map(async i => {
+      const p = i.productId ? await Store.loadProduct(i.productId) : null;
+      const v = p && Store.variantsOf(p);
+      const match = v && (v.find(x => x.label === i.size) || (v.length === 1 ? v[0] : null));
+      if (!p || p.active === false || Store.isOut(p) || !match) { stop.add(i); return; }
+      if (match.price !== priceOf(i)) notes.push(`${i.name} is now ${money(match.price)}.`);
+      const sale = match.price < match.base;
+      Object.assign(i, { price: match.price, basePrice: match.base, oldPrice: sale ? match.base : null, discountPrice: sale ? match.price : null, size: match.label });
+    }));
+    blocked = stop; checked = true;
+    Cart.save(items);
+    if (notes.length) $("#changes").textContent = notes.join(" ");
+    render();
+    return notes.length > 0;
   }
 
-  function saveCart() {
-    localStorage.setItem("cart", JSON.stringify(cart));
-    updateCartCount();
-  }
-
-  function getItemPrice(item) {
-    const discount = Number(item.discountPrice || 0);
-    const price = Number(item.price || 0);
-    if (discount > 0) return discount;
-    if (price > 0) return price;
-    return 0;
-  }
-
-  function getItemQuantity(item) {
-    return Math.max(1, Number(item.quantity || item.qty || 1));
-  }
-
-  function escapeHtml(value = "") {
-    return String(value).replace(/[&<>"']/g, function (m) {
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      }[m];
-    });
-  }
-
-  function updateCartCount() {
-    const badge = document.getElementById("cart-count");
-    if (!badge) return;
-
-    const totalQty = cart.reduce((sum, item) => sum + getItemQuantity(item), 0);
-    badge.textContent = totalQty;
-  }
-
-  window.updateCartCount = updateCartCount;
-
-  function updateTotals() {
-    subtotalEl.textContent = money(subtotal);
-    shippingEl.textContent = money(shipping);
-    totalEl.textContent = money(subtotal + shipping);
-  }
-
-  async function uploadPaymentProof(file) {
-    if (!file) return "";
-
-    if (!window.firebase || !firebase.storage) {
-      throw new Error("Firebase Storage is not loaded. Check firebase-storage-compat.js and firebase-config.js.");
-    }
-
-    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const filePath = "payment-proofs/" + Date.now() + "-" + cleanName;
-
-    const storageRef = firebase.storage().ref(filePath);
-    const snapshot = await storageRef.put(file);
-
-    return await snapshot.ref.getDownloadURL();
-  }
-
-  function renderCart() {
-    cart = getCart();
-    list.innerHTML = "";
-    subtotal = 0;
-
-    if (!cart.length) {
-      list.innerHTML = `
-        <div class="checkout-card">
-          <p class="muted">Your cart is empty.</p>
-          <div class="empty-cart-actions">
-            <a href="index.html" class="btn btn-primary">Continue Shopping</a>
-          </div>
-        </div>
-      `;
-
-      customerInfo.style.display = "none";
-      shipping = 0;
-      updateCartCount();
-      updateTotals();
-      return;
-    }
-
-    cart.forEach((item, index) => {
-      const qty = getItemQuantity(item);
-      const price = getItemPrice(item);
-      const oldPrice = Number(item.oldPrice || item.basePrice || item.originalPrice || 0);
-      const lineTotal = price * qty;
-
-      subtotal += lineTotal;
-
-      const title = item.displayName || item.name || "Product";
-      const img = item.imageURL || item.imageUrl || item.image || "https://via.placeholder.com/90";
-
-      const row = document.createElement("div");
-      row.className = "cart-row";
-
-      row.innerHTML = `
-        <img class="cart-thumb" src="${escapeHtml(img)}" alt="${escapeHtml(title)}">
-
-        <div>
-          <div class="cart-title">${escapeHtml(title)}</div>
-          <div class="cart-meta">
-            ${item.brand ? `${escapeHtml(item.brand)}<br>` : ""}
-            ${item.size ? `Size: ${escapeHtml(item.size)}<br>` : ""}
-            ${oldPrice && oldPrice > price ? `<span class="old-price-cart">Rs${oldPrice}</span>` : ""}
-            <span class="new-price-cart">Rs${price}</span> × ${qty}
-          </div>
-        </div>
-
-        <div class="cart-line">${money(lineTotal)}</div>
-
-        <div class="cart-actions">
-          <button type="button" class="btn qty-btn" data-minus="${index}">−</button>
-          <button type="button" class="btn qty-btn" data-plus="${index}">+</button>
-          <button type="button" class="btn danger" data-remove="${index}">Remove</button>
-        </div>
-      `;
-
-      list.appendChild(row);
-    });
-
-    list.querySelectorAll("[data-minus]").forEach(btn => {
-      btn.addEventListener("click", function () {
-        const index = Number(this.dataset.minus);
-        const qty = getItemQuantity(cart[index]);
-
-        if (qty <= 1) cart.splice(index, 1);
-        else cart[index].quantity = qty - 1;
-
-        saveCart();
-        renderCart();
-      });
-    });
-
-    list.querySelectorAll("[data-plus]").forEach(btn => {
-      btn.addEventListener("click", function () {
-        const index = Number(this.dataset.plus);
-        const qty = getItemQuantity(cart[index]);
-
-        cart[index].quantity = qty + 1;
-
-        saveCart();
-        renderCart();
-      });
-    });
-
-    list.querySelectorAll("[data-remove]").forEach(btn => {
-      btn.addEventListener("click", function () {
-        const index = Number(this.dataset.remove);
-
-        cart.splice(index, 1);
-
-        saveCart();
-        renderCart();
-      });
-    });
-
-    updateCartCount();
-    updateTotals();
-  }
-
-  function setPaymentRules(deliveryMethod) {
-    const juiceRadio = form.querySelector('input[name="payment"][value="juice"]');
-    const pickupPaymentRadio = form.querySelector('input[name="payment"][value="pickup_payment"]');
-
-    const mustUseJuice = deliveryMethod === "delivery" || deliveryMethod === "postage";
-
-    if (mustUseJuice) {
-      juiceRadio.checked = true;
-      pickupPaymentRadio.checked = false;
-      pickupPaymentRadio.disabled = true;
-
-      pickupPaymentLabel.classList.add("payment-disabled");
-      paymentNote.style.display = "block";
-      juiceInfo.style.display = "block";
-    } else {
-      pickupPaymentRadio.disabled = false;
-      pickupPaymentLabel.classList.remove("payment-disabled");
-      paymentNote.style.display = "none";
-
-      const checkedPayment = form.querySelector('input[name="payment"]:checked')?.value;
-      juiceInfo.style.display = checkedPayment === "juice" ? "block" : "none";
-    }
-  }
-
-  function setShipping(deliveryMethod) {
-    const addressInput = document.getElementById("address");
-
-    if (deliveryMethod === "delivery") {
-      shipping = 150;
-      addressWrap.style.display = "block";
-      addressInput.required = true;
-    } else if (deliveryMethod === "postage") {
-      shipping = 125;
-      addressWrap.style.display = "block";
-      addressInput.required = true;
-    } else {
-      shipping = 0;
-      addressWrap.style.display = "none";
-      addressInput.required = false;
-      addressInput.value = "";
-    }
-
-    setPaymentRules(deliveryMethod);
-    updateTotals();
-  }
-
-  form.querySelectorAll('input[name="delivery"]').forEach(radio => {
-    radio.addEventListener("change", function () {
-      customerInfo.style.display = "block";
-      setShipping(this.value);
-    });
+  $("#lines").addEventListener("click", e => {
+    const s = e.target.closest("[data-step]"), r = e.target.closest("[data-remove]");
+    if (sending) return;
+    if (s) { const i = items[s.dataset.n]; i.quantity = Math.max(1, Math.min(99, Cart.qty(i) + Number(s.dataset.step))); }
+    else if (r) blocked.delete(items.splice(r.dataset.remove, 1)[0]);
+    else return;
+    Cart.save(items); render();
+    if (s) $(`[data-step="${s.dataset.step}"][data-n="${s.dataset.n}"]`)?.focus();
   });
 
-  form.querySelectorAll('input[name="payment"]').forEach(radio => {
-    radio.addEventListener("change", function () {
-      juiceInfo.style.display = this.value === "juice" ? "block" : "none";
-    });
+  $("#checkout").addEventListener("change", e => {
+    if (e.target.name === "delivery" || e.target.name === "payment") {
+      const d = picked("delivery"), away = d === "postage" || d === "delivery";
+      $("#address-row").hidden = !away; $("#pay-pickup").hidden = away; $("#juice-only").hidden = !away;
+      if (away) { $("input[value=juice]").checked = true; $("#e-payment").textContent = ""; }
+      $("#juice").hidden = picked("payment") !== "juice";
+      totals();
+    }
+    if (e.target.id === "proof") uploaded = null;
+    const err = $("#e-" + (e.target.name || e.target.id)); if (err) { err.textContent = ""; e.target.removeAttribute("aria-invalid"); }
   });
 
-  function validateOrder() {
-    const name = document.getElementById("name").value.trim();
-    const email = document.getElementById("email").value.trim();
-    const phone = document.getElementById("phone").value.trim();
-    const address = document.getElementById("address").value.trim();
+  $("#copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(SHOP.juiceAccount); $("#copy").textContent = "Copied"; setTimeout(() => { $("#copy").textContent = "Copy"; }, 2000); }
+    catch { Store.toast("Couldn’t copy. Press and hold the number instead."); }
+  };
 
-    const deliveryMethod = form.querySelector('input[name="delivery"]:checked')?.value;
-    const paymentMethod = form.querySelector('input[name="payment"]:checked')?.value;
-    const proofFile = document.getElementById("paymentProof")?.files?.[0];
-
-    if (!cart.length) {
-      alert("Cart is empty.");
-      return false;
+  const phone = () => $("#phone").value.replace(/[^0-9]/g, "").replace(/^(00)?230(?=5)/, "");
+  function validate() {
+    const d = picked("delivery"), pay = picked("payment"), file = $("#proof").files[0];
+    const errors = {
+      delivery: d ? "" : "Choose pick up, postage or delivery.",
+      name: $("#name").value.trim().length > 1 ? "" : "Enter your full name.",
+      phone: /^5[0-9]{7}$/.test(phone()) ? "" : "Enter an 8-digit mobile number starting with 5.",
+      email: /^[^ @]+@[^ @]+[.][^ @]+$/.test($("#email").value.trim()) ? "" : "Enter an email like name@example.com.",
+      address: d === "pickup" || !d || $("#address").value.trim().length > 4 ? "" : "Enter the address to send your order to.",
+      payment: pay ? "" : "Choose how you’ll pay.",
+      proof: pay !== "juice" ? "" : !file ? "Upload your Juice receipt." : file.size >= 10 * 1024 * 1024 ? "This file is over 10 MB. Upload a smaller one." : !/^image[/]|^application[/]pdf$/.test(file.type) ? "Upload a picture or a PDF." : ""
+    };
+    let first = null;
+    for (const [k, msg] of Object.entries(errors)) {
+      $("#e-" + k).textContent = msg;
+      const el = $("#" + k) || $(`input[name=${k}]`);
+      if (msg) { el.setAttribute("aria-invalid", "true"); first ||= el; } else el.removeAttribute("aria-invalid");
     }
-
-    if (!deliveryMethod) {
-      alert("Please choose a delivery method.");
-      return false;
-    }
-
-    if (!paymentMethod) {
-      alert("Please choose a payment method.");
-      return false;
-    }
-
-    if (name.length < 2) {
-      alert("Please enter your full name.");
-      return false;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      alert("Please enter a valid email.");
-      return false;
-    }
-
-    if (!/^5\d{7}$/.test(phone)) {
-      alert("Phone number must start with 5 and contain 8 digits.");
-      return false;
-    }
-
-    if ((deliveryMethod === "delivery" || deliveryMethod === "postage") && address.length < 5) {
-      alert("Please enter your delivery/postage address.");
-      return false;
-    }
-
-    if ((deliveryMethod === "delivery" || deliveryMethod === "postage") && paymentMethod !== "juice") {
-      alert("Delivery and postage orders must be paid by Juice.");
-      return false;
-    }
-
-    if (paymentMethod === "juice" && !proofFile) {
-      alert("Please upload your payment proof.");
-      return false;
-    }
-
-    return true;
+    first?.focus(); first?.scrollIntoView({ block: "center" });
+    return !first;
   }
 
-  function buildOrder(paymentProofUrl = "") {
-    const deliveryMethod = form.querySelector('input[name="delivery"]:checked').value;
-    const paymentMethod = form.querySelector('input[name="payment"]:checked').value;
-
-    const customerName = document.getElementById("name").value.trim();
-    const customerEmail = document.getElementById("email").value.trim();
-    const customerPhone = document.getElementById("phone").value.trim();
-    const customerAddress = document.getElementById("address").value.trim() || "N/A";
-
-    const orderItems = cart.map(item => {
-      const qty = getItemQuantity(item);
-      const price = getItemPrice(item);
-
-      return {
-        productId: item.productId || item.id || "",
-        name: item.name || "Product",
-        displayName: item.displayName || item.name || "Product",
-        brand: item.brand || "",
-        size: item.size || "",
-        category: item.category || "",
-        quantity: qty,
-        price: price,
-        basePrice: Number(item.basePrice || item.oldPrice || price),
-        oldPrice: item.oldPrice || null,
-        discountPrice: item.discountPrice || null,
-        lineTotal: price * qty,
-        imageURL: item.imageURL || item.imageUrl || item.image || ""
-      };
-    });
-
+  function buildOrder(proofPath) {
+    const d = picked("delivery"), pay = picked("payment"), juice = pay === "juice";
+    const c = { name: $("#name").value.trim(), email: $("#email").value.trim(), phone: phone(), address: d === "pickup" ? "N/A" : $("#address").value.trim() };
+    const now = new Date().toISOString(), sub = subtotal(), ship = fee();
     return {
-      orderNumber: "BBB-" + Date.now(),
-
-      customer: {
-        name: customerName,
-        email: customerEmail,
-        phone: customerPhone,
-        address: customerAddress
-      },
-
-      name: customerName,
-      email: customerEmail,
-      phone: customerPhone,
-      address: customerAddress,
-
-      items: orderItems,
-
-      delivery: {
-        method: deliveryMethod,
-        label:
-          deliveryMethod === "pickup"
-            ? "Pick Up"
-            : deliveryMethod === "postage"
-              ? "Postage"
-              : "Delivery",
-        shippingFee: shipping
-      },
-
-      payment: {
-        method: paymentMethod,
-        label: paymentMethod === "juice" ? "Juice" : "Pay at Pick Up",
-        status: paymentMethod === "juice" ? "pending_verification" : "pay_on_pickup",
-        proofUrl: paymentProofUrl || "",
-        paymentProofUrl: paymentProofUrl || ""
-      },
-
-      paymentProofUrl: paymentProofUrl || "",
-
-      subtotal: subtotal,
-      shipping: shipping,
-      total: subtotal + shipping,
-
-      status: paymentMethod === "juice" ? "pending_verification" : "pending",
-      createdAt: new Date().toISOString(),
-      timestamp: new Date().toISOString()
+      orderNumber: "BBB-" + Date.now(), customer: c, ...c,
+      items: items.map(i => ({ productId: i.productId || "", name: i.name || "Product", displayName: i.displayName || i.name || "Product", brand: i.brand || "", size: i.size || "", category: i.category || "", quantity: Cart.qty(i), price: priceOf(i), basePrice: Number(i.basePrice) || priceOf(i), oldPrice: i.oldPrice || null, discountPrice: i.discountPrice || null, lineTotal: priceOf(i) * Cart.qty(i), imageURL: i.imageURL || "" })),
+      delivery: { method: d, label: { pickup: "Pick Up", postage: "Postage", delivery: "Delivery" }[d], shippingFee: ship },
+      payment: { method: pay, label: juice ? "Juice" : "Pay at Pick Up", status: juice ? "pending_verification" : "pay_on_pickup" },
+      paymentProofPath: proofPath, subtotal: sub, shipping: ship, total: sub + ship,
+      status: juice ? "pending_verification" : "pending", createdAt: now, timestamp: now
     };
   }
 
-  form.addEventListener("submit", async function (e) {
+  function finished(o) {
+    const text = `Hi! I just placed order ${o.orderNumber}.\n${o.items.map(i => `${i.quantity} x ${i.displayName}`).join("\n")}\n${o.delivery.label}, total ${money(o.total)}\n${o.name}`;
+    $("#checkout").hidden = true; $("#title").textContent = "Thank you, your order is in";
+    $("#done").innerHTML = `<p>Your order number is <b>${esc(o.orderNumber)}</b>. The total is <b>${money(o.total)}</b>.</p>
+      <p>${o.payment.method === "juice" ? "We’ll check your Juice receipt" : "You’ll pay when you pick it up"}${o.delivery.method === "pickup" ? ". Message us on WhatsApp to arrange a time." : " before we send your order."}</p>
+      <a class="btn btn-main" href="${Store.waLink(text)}" target="_blank" rel="noopener">Send the order on WhatsApp</a><a href="index.html">Keep shopping</a>`;
+    $("#done").hidden = false; $("#title").focus(); scrollTo(0, 0);
+  }
+
+  $("#checkout").addEventListener("submit", async e => {
     e.preventDefault();
-
-    if (isSubmitting) return;
-
-    cart = getCart();
-
-    if (!validateOrder()) return;
-
-    isSubmitting = true;
-    submitBtn.disabled = true;
-    submitBtn.textContent = "Placing order...";
-
+    if (sending) return;
+    $("#e-form").textContent = "";
+    if (!validate()) return;
+    const btn = $("#place");
+    sending = true; btn.disabled = true; btn.textContent = "Checking prices…";
     try {
-      const paymentMethod = form.querySelector('input[name="payment"]:checked')?.value;
-      let paymentProofUrl = "";
-
-      if (paymentMethod === "juice") {
-        const proofFile = document.getElementById("paymentProof").files[0];
-
-        submitBtn.textContent = "Uploading payment proof...";
-        paymentProofUrl = await uploadPaymentProof(proofFile);
+      const changed = await refresh();
+      if (blocked.size) throw { friendly: "Remove the unavailable items, then place your order." };
+      if (changed) throw { friendly: "Some prices changed. Check the new total before you place your order." };
+      let path = "";
+      if (picked("payment") === "juice") {
+        btn.textContent = "Uploading receipt…";
+        if (!uploaded) { // Kept if saving fails, so a retry doesn't upload the file twice.
+          const file = $("#proof").files[0];
+          const ext = (file.name.split(".").pop() || "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5);
+          const to = `payment-proofs/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+          await firebase.storage().ref(to).put(file, { contentType: file.type });
+          uploaded = to;
+        }
+        path = uploaded;
       }
-
-      submitBtn.textContent = "Saving order...";
-
-      if (!window.firebase || !firebase.database) {
-        throw new Error("Firebase Realtime Database is not loaded. Check firebase-config.js.");
-      }
-
-      const order = buildOrder(paymentProofUrl);
-      const ref = await firebase.database().ref("orders").push(order);
-
-      localStorage.removeItem("cart");
-      cart = [];
-      updateCartCount();
-
-      alert("Order confirmed! Your order ID is " + ref.key);
-      window.location.href = "index.html";
-    } catch (error) {
-      console.error("Order error:", error);
-      alert("Failed to place order: " + (error.message || error));
-
-      isSubmitting = false;
-      submitBtn.disabled = false;
-      submitBtn.textContent = "Confirm Order";
+      btn.textContent = "Placing order…";
+      const order = buildOrder(path);
+      await firebase.database().ref("orders").push(order);
+      items = []; Cart.save(items); finished(order);
+    } catch (err) {
+      if (!err.friendly) console.error(err);
+      $("#e-form").textContent = err.friendly || "Your order wasn’t placed. Check your connection and try again, or message us on WhatsApp.";
     }
+    sending = false; btn.disabled = false; btn.textContent = "Place order";
   });
 
-  renderCart();
+  render();
+  if (items.length) refresh().catch(console.error);
 })();
 </script>
-
 </body>
 </html>
